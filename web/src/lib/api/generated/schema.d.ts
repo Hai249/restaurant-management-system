@@ -2997,7 +2997,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        get: operations["SalesOpenOrders"];
         put?: never;
         post: operations["SalesCreateOrder"];
         delete?: never;
@@ -3169,6 +3169,7 @@ export interface components {
         ChangePasswordRequest: {
             currentPassword: null | string;
             newPassword: null | string;
+            newUserName?: null | string;
         };
         CreateAreaRequest: {
             code: string;
@@ -4152,6 +4153,11 @@ export interface components {
             /** Format: date-time */
             deliveredAt: null | string;
             version: string;
+            dishName?: null | string;
+            variantName?: null | string;
+            optionNames?: null | string[];
+            note?: null | string;
+            orderCode?: null | string;
         };
         TerminalTicket: {
             /** Format: int64 */
@@ -4198,6 +4204,34 @@ export interface components {
             reason: string;
             /** Format: uuid */
             requestKey: string;
+        };
+        OpenOrdersPage: {
+            items: components["schemas"]["OpenOrder"][];
+            /** Format: int32 */
+            total: number | string;
+        };
+        OpenOrder: {
+            /** Format: int64 */
+            id: number | string;
+            code: string;
+            type: string;
+            /** Format: uuid */
+            businessDayId: string;
+            /** Format: int64 */
+            sessionId: null | number | string;
+            tableLabel: null | string;
+            customerName: null | string;
+            batches: components["schemas"]["OpenOrderBatch"][];
+        };
+        OpenOrderBatch: {
+            /** Format: int64 */
+            id: number | string;
+            /** Format: int32 */
+            number: number | string;
+            status: string;
+            /** Format: int64 */
+            total: number | string;
+            portions: components["schemas"]["PortionView"][];
         };
         PortionView: {
             /** Format: int64 */
@@ -7877,6 +7911,38 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    SalesOpenOrders: {
+        parameters: {
+            query?: {
+                page?: number | string;
+                pageSize?: number | string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpenOrdersPage"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };
