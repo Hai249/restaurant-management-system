@@ -26,12 +26,15 @@ export function DishBrowser({
 }) {
     const [groupId, setGroup] = useState("");
     const [search, setSearch] = useState("");
+    const [lifecycle, setLifecycle] = useState("active");
     const { stock, write } = useAvailabilityEditor();
     const groups = new Map(menu.groups.map((g) => [g.id, g]));
     const currentGroup = groups.get(groupId);
     const query = search.trim().toLocaleLowerCase("vi");
     const items = menu.items.filter(
         (item) =>
+            (lifecycle === "all" ||
+                (lifecycle === "active" ? item.active : !item.active)) &&
             (!currentGroup || item.groupId === currentGroup.id) &&
             (item.name + " " + item.code)
                 .toLocaleLowerCase("vi")
@@ -83,6 +86,33 @@ export function DishBrowser({
                         }}
                     />
                 </label>
+                <div className={s.lifecycle} aria-label="Vòng đời món">
+                    {[
+                        [
+                            "active",
+                            "Đang dùng",
+                            menu.items.filter((item) => item.active).length,
+                        ],
+                        [
+                            "inactive",
+                            "Ngừng dùng",
+                            menu.items.filter((item) => !item.active).length,
+                        ],
+                        ["all", "Tất cả", menu.items.length],
+                    ].map(([value, label, count]) => (
+                        <button
+                            type="button"
+                            key={value}
+                            aria-pressed={lifecycle === value}
+                            onClick={() => {
+                                setLifecycle(String(value));
+                                onSelect("");
+                            }}
+                        >
+                            {label} <span>{count}</span>
+                        </button>
+                    ))}
+                </div>
                 {stock.isError && (
                     <p role="alert" className={s.error}>
                         Không thể đọc tình trạng bán.{" "}

@@ -10,23 +10,32 @@
     --color-border: var(--border);
     --color-card: var(--card);
     --color-card-foreground: var(--card-foreground);
+    --color-success: #1a6b4d;
+    --color-success-bg: #e6f5ec;
+    --color-warning: #8a5100;
+    --color-warning-bg: #fff3d8;
+    --color-info: #1d5e9b;
+    --color-info-bg: #edf4ff;
+    --color-danger: #b42318;
+    --color-danger-bg: #fdecea;
     --font-sans: Arial, Helvetica, sans-serif;
 }
 
 :root {
-    --background: #f7f9f8;
-    --foreground: #192523;
+    --background: #f4f7f6;
+    --foreground: #182c28;
     --primary: #115e59;
     --primary-foreground: #ffffff;
     --muted: #edf2f1;
-    --muted-foreground: #555d69;
-    --border: #d8e1df;
+    --muted-foreground: #52645f;
+    --border: #d9e3de;
     --card: #ffffff;
     --card-foreground: #171717;
 }
 
 * {
     box-sizing: border-box;
+    letter-spacing: 0;
 }
 
 body {
@@ -36,6 +45,9 @@ body {
 }
 
 @layer base {
+    * {
+        border-color: var(--border);
+    }
     :is(
         a,
         button,
@@ -45,7 +57,7 @@ body {
         summary,
         [tabindex="0"]
     ):focus-visible {
-        outline: 2px solid #176a88;
+        outline: 2px solid #216ec4;
         outline-offset: 3px;
     }
 
@@ -57,6 +69,16 @@ body {
 .table-scroll {
     max-width: 100%;
     overflow-x: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+    }
 }
 
 .table-scroll > table {

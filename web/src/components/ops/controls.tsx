@@ -41,11 +41,16 @@ export function WaitingTimer({ since }: { since: string }) {
             className={styles.timer}
             aria-label="Thời gian chờ"
         >
-            {seconds === null
-                ? "--:--"
-                : `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`}
+            {formatWaitingTime(seconds)}
         </time>
     );
+}
+export function formatWaitingTime(seconds: number | null) {
+    if (seconds === null) return "Chưa rõ thời gian";
+    const minutes = Math.floor(seconds / 60);
+    return minutes >= 60
+        ? `${Math.floor(minutes / 60)} giờ ${minutes % 60} phút`
+        : `${minutes} phút ${seconds % 60} giây`;
 }
 export function parseVnd(raw: string): number | null {
     if (!/^\d+$/.test(raw)) return null;

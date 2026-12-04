@@ -1,5 +1,10 @@
 "use client";
 
+import { createRequestKey } from "@/lib/request-key";
+import Link from "next/link";
+import { usePermissions } from "@/components/permission-provider";
+import { canAccess } from "@/lib/auth/route-permissions";
+import { blockerDestination } from "./blocker-destination";
 import { VietnamDateField } from "@/components/vietnam-date-field";
 import { displayDate, isoDate, vietnamDateTime } from "@/lib/vietnam-date";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -33,6 +38,7 @@ export function SalesDayScreen({
     api: SalesDayApi;
     canManage: boolean;
 }) {
+    const { can } = usePermissions();
     const [day, setDay] = useState<BusinessDay | null>(null);
     const [checklist, setChecklist] = useState<CloseChecklist | null>(null);
     const [preview, setPreview] = useState<SettlementPreview | null>(null);
@@ -132,7 +138,7 @@ export function SalesDayScreen({
             !submission.current ||
             JSON.stringify(submission.current.input) !== JSON.stringify(input)
         )
-            submission.current = { input, key: crypto.randomUUID() };
+            submission.current = { input, key: createRequestKey() };
         busy.current = true;
         setPending(true);
         setError("");
@@ -176,7 +182,7 @@ export function SalesDayScreen({
     function keyFor(input: unknown) {
         const payload = JSON.stringify(input);
         if (closeRequest.current?.payload !== payload) {
-            closeRequest.current = { payload, key: crypto.randomUUID() };
+            closeRequest.current = { payload, key: createRequestKey() };
         }
         return closeRequest.current.key;
     }
@@ -291,6 +297,13 @@ export function SalesDayScreen({
                     )}
                 </div>
             </header>
+            {day && day.businessDate !== localBusinessDate() && (
+                <p className="mb-4 rounded-md bg-warning-bg p-3 text-sm text-warning">
+                    Ngày nghiệp vụ {displayDate(day.businessDate)} khác ngày
+                    lịch {displayDate(localBusinessDate())}. Kiểm tra ngày bán
+                    trước khi tiếp tục đối soát.
+                </p>
+            )}
             <div className={styles.banner} aria-live="polite">
                 <CalendarDays size={22} />
                 <div>
@@ -345,7 +358,7 @@ export function SalesDayScreen({
                     </div>
                 </section>
             )}
-            {day && !loading && !currentUnavailable ? (
+            {day && canManage && !loading && !currentUnavailable ? (
                 <dl className={styles.summary}>
                     <div>
                         <dt>Tiền đầu ngày</dt>
@@ -414,14 +427,36 @@ export function SalesDayScreen({
                                 className={styles.blockers}
                                 aria-label="Điều kiện chặn"
                             >
-                                {blockers.map((item) => (
-                                    <li key={item.code}>
-                                        {describeBlocker(
-                                            item.code,
-                                            Number(item.count),
-                                        )}
-                                    </li>
-                                ))}
+                                {blockers.map((item) => {
+                                    const destination = blockerDestination(
+                                        item.code,
+                                    );
+                                    return (
+                                        <li
+                                            key={item.code}
+                                            className="flex flex-wrap items-center justify-between gap-3"
+                                        >
+                                            <span>
+                                                {describeBlocker(
+                                                    item.code,
+                                                    Number(item.count),
+                                                )}
+                                            </span>
+                                            {destination &&
+                                                canAccess(
+                                                    destination.href,
+                                                    can,
+                                                ) && (
+                                                    <Link
+                                                        className="min-h-11 inline-flex items-center font-semibold underline"
+                                                        href={destination.href}
+                                                    >
+                                                        {destination.label}
+                                                    </Link>
+                                                )}
+                                        </li>
+                                    );
+                                })}
                             </ul>
                         )}
                         {status === "DANG_BAN" && (

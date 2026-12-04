@@ -1,3 +1,4 @@
+import { createRequestKey } from "@/lib/request-key";
 import { useRef } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { authFetch } from "@/lib/auth/auth-client";
@@ -71,8 +72,7 @@ export function useOperationCommand(
             if (inFlight.current) return false;
             inFlight.current = true;
             const fingerprint = JSON.stringify([path, body]);
-            const key =
-                requests.current.get(fingerprint) ?? crypto.randomUUID();
+            const key = requests.current.get(fingerprint) ?? createRequestKey();
             requests.current.set(fingerprint, key);
             try {
                 await send(path, {

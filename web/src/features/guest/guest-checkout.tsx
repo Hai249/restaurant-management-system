@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { createRequestKey } from "@/lib/request-key";
 
 type Line = {
     menuItemId: string;
@@ -168,7 +169,7 @@ export function GuestCheckout({
                 ),
             });
             if (request.current?.body !== body)
-                request.current = { body, key: crypto.randomUUID() };
+                request.current = { body, key: createRequestKey() };
             const response = await fetch(endpoint, {
                 method: "POST",
                 credentials: "omit",

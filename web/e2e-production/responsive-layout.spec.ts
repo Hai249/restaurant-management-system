@@ -19,7 +19,9 @@ test("dashboard switches navigation when the window resizes", async ({
     await expect(mobileTabs).toBeVisible();
     await expect(sidebar).toBeHidden();
     await menu.click();
-    await expect(sidebar).toBeVisible();
+    await expect(
+        page.getByRole("navigation", { name: "Menu di động", exact: true }),
+    ).toBeVisible();
     await page.getByRole("button", { name: "Đóng menu" }).press("Enter");
 
     for (const width of [960, 1366]) {
