@@ -2,6 +2,8 @@ using System.Data.Common;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Restaurant.Modules.Catalog.Application;
 using Restaurant.Modules.Catalog.Contracts;
 using Restaurant.Modules.Catalog.Domain;
@@ -79,6 +81,35 @@ public sealed class CatalogServiceSqlServerTests : IAsyncLifetime
         Assert.Equal(15000L, topping.ExtraPrice);
         Assert.Equal(8, Convert.FromBase64String(item.Version).Length);
         Assert.Equal(8, Convert.FromBase64String(topping.Version).Length);
+    }
+
+    [SqlServerFact]
+    public async Task Image_upload_signs_the_r2_object_for_jpeg_and_legacy_webp()
+    {
+        var seeded = await SeedAsync();
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["ConnectionStrings:Restaurant"] = connectionString,
+            ["MenuImages:AccountId"] = "00000000000000000000000000000001",
+            ["MenuImages:Bucket"] = "test-menu-photos",
+            ["MenuImages:PublicBaseUrl"] = "https://images.example.test",
+            ["MenuImages:AccessKeyId"] = "test-key",
+            ["MenuImages:SecretAccessKey"] = "test-signing-secret"
+        }).Build();
+        await using var services = new ServiceCollection().AddSingleton<IConfiguration>(config)
+            .AddCatalogModule().BuildServiceProvider();
+        await using var scope = services.CreateAsyncScope();
+        var images = scope.ServiceProvider.GetRequiredService<IMenuImages>();
+        var jpeg = Ok(await images.PrepareAsync(seeded.Item.Id, new(150, MenuImageFormat.Jpeg), default));
+        var webp = Ok(await images.PrepareAsync(seeded.Item.Id, new(150), default));
+
+        var jpegUrl = new Uri(jpeg.UploadUrl);
+        Assert.Equal("00000000000000000000000000000001.r2.cloudflarestorage.com", jpegUrl.Host);
+        Assert.Equal($"/test-menu-photos/incoming/menu/{seeded.Item.Id:N}/{jpeg.UploadId:N}.jpg", jpegUrl.AbsolutePath);
+        Assert.Contains("content-type", Uri.UnescapeDataString(jpegUrl.Query));
+        Assert.EndsWith($"/{webp.UploadId:N}.webp", new Uri(webp.UploadUrl).AbsolutePath);
+        Assert.Equal(CatalogErrors.InputInvalid,
+            (await images.PrepareAsync(seeded.Item.Id, new(150, "image/gif"), default)).Error);
     }
 
     [SqlServerFact]
