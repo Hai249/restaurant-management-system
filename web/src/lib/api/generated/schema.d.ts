@@ -3969,6 +3969,7 @@ export interface components {
         ImageUploadRequest: {
             /** Format: int32 */
             bytes: number;
+            contentType?: null | string;
         };
         ImageUpload: {
             /** Format: uuid */
@@ -3979,6 +3980,7 @@ export interface components {
             /** Format: uuid */
             uploadId: string;
             version: string;
+            contentType?: null | string;
         };
         GuestInvite: {
             tableCode: string;

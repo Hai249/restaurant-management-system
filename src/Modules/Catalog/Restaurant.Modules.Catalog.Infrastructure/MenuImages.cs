@@ -14,7 +14,6 @@ namespace Restaurant.Modules.Catalog.Infrastructure;
 internal sealed class MenuImages(CatalogDbContext db, IConfiguration configuration) : IMenuImages
 {
     private const int MaxBytes = 1024 * 1024;
-    private const string MediaType = "image/webp";
     private string? Bucket => configuration["MenuImages:Bucket"];
 
     private AmazonS3Client? Client()
@@ -32,11 +31,13 @@ internal sealed class MenuImages(CatalogDbContext db, IConfiguration configurati
         });
     }
 
-    private static string Incoming(Guid item, Guid upload) => $"incoming/menu/{item:N}/{upload:N}.webp";
+    private static string Incoming(Guid item, Guid upload, string extension) => $"incoming/menu/{item:N}/{upload:N}{extension}";
 
     public async Task<CatalogResult<ImageUpload>> PrepareAsync(Guid itemId, ImageUploadRequest request, CancellationToken ct)
     {
-        if (request.Bytes is < 12 or > MaxBytes) return CatalogResult<ImageUpload>.Fail(CatalogErrors.InputInvalid);
+        var contentType = request.ContentType?.ToLowerInvariant() ?? MenuImageFormat.WebP;
+        var extension = MenuImageFormat.Extension(contentType);
+        if (extension is null || request.Bytes is < 12 or > MaxBytes) return CatalogResult<ImageUpload>.Fail(CatalogErrors.InputInvalid);
         using var s3 = Client();
         if (s3 is null) return CatalogResult<ImageUpload>.Fail("catalog.image.unconfigured");
         if (!await db.Set<Mon>().AnyAsync(i => i.Id == itemId, ct)) return CatalogResult<ImageUpload>.Fail(CatalogErrors.ItemNotFound);
@@ -44,10 +45,10 @@ internal sealed class MenuImages(CatalogDbContext db, IConfiguration configurati
         var sign = new GetPreSignedUrlRequest
         {
             BucketName = Bucket,
-            Key = Incoming(itemId, id),
+            Key = Incoming(itemId, id, extension),
             Verb = HttpVerb.PUT,
             Expires = DateTime.UtcNow.AddMinutes(5),
-            ContentType = MediaType
+            ContentType = contentType
         };
         sign.Headers.ContentLength = request.Bytes;
         return CatalogResult<ImageUpload>.Ok(new(id, await s3.GetPreSignedURLAsync(sign)));
@@ -55,7 +56,9 @@ internal sealed class MenuImages(CatalogDbContext db, IConfiguration configurati
 
     public async Task<CatalogResult<string>> AttachAsync(Guid itemId, AttachImageRequest request, CancellationToken ct)
     {
-        if (request.UploadId == Guid.Empty || !CatalogRules.TryVersion(request.Version, out var version))
+        var contentType = request.ContentType?.ToLowerInvariant() ?? MenuImageFormat.WebP;
+        var extension = MenuImageFormat.Extension(contentType);
+        if (extension is null || request.UploadId == Guid.Empty || !CatalogRules.TryVersion(request.Version, out var version))
             return CatalogResult<string>.Fail(CatalogErrors.InputInvalid);
         using var s3 = Client();
         if (s3 is null) return CatalogResult<string>.Fail("catalog.image.unconfigured");
@@ -64,14 +67,14 @@ internal sealed class MenuImages(CatalogDbContext db, IConfiguration configurati
         try
         {
             // The PUT URL can be reused until it expires. Publish only the bytes we verified, under an immutable key.
-            using var upload = await s3.GetObjectAsync(Bucket, Incoming(itemId, request.UploadId), ct);
-            if (upload.ContentLength is < 12 or > MaxBytes || upload.Headers.ContentType != MediaType)
+            using var upload = await s3.GetObjectAsync(Bucket, Incoming(itemId, request.UploadId, extension), ct);
+            if (upload.ContentLength is < 12 or > MaxBytes || !string.Equals(upload.Headers.ContentType, contentType, StringComparison.OrdinalIgnoreCase))
                 return CatalogResult<string>.Fail(CatalogErrors.InputInvalid);
             var bytes = new byte[(int)upload.ContentLength];
             await upload.ResponseStream.ReadExactlyAsync(bytes, ct);
-            if (!bytes.AsSpan(0, 4).SequenceEqual("RIFF"u8) || !bytes.AsSpan(8, 4).SequenceEqual("WEBP"u8))
+            if (!MatchesFormat(bytes, extension))
                 return CatalogResult<string>.Fail(CatalogErrors.InputInvalid);
-            var key = $"menu/{itemId:N}/{Convert.ToHexStringLower(SHA256.HashData(bytes))}.webp";
+            var key = $"menu/{itemId:N}/{FileName(bytes, extension)}";
             if (item.AnhObjectKey == key) return CatalogResult<string>.Ok(key);
             if (!item.Version.SequenceEqual(version)) return CatalogResult<string>.Fail(CatalogErrors.ConcurrencyConflict);
             using var stream = new MemoryStream(bytes, writable: false);
@@ -80,7 +83,7 @@ internal sealed class MenuImages(CatalogDbContext db, IConfiguration configurati
                 BucketName = Bucket,
                 Key = key,
                 InputStream = stream,
-                ContentType = MediaType,
+                ContentType = contentType,
                 UseChunkEncoding = false,
                 DisablePayloadSigning = true,
                 DisableDefaultChecksumValidation = true
@@ -95,4 +98,14 @@ internal sealed class MenuImages(CatalogDbContext db, IConfiguration configurati
         }
         catch (DbUpdateConcurrencyException) { return CatalogResult<string>.Fail(CatalogErrors.ConcurrencyConflict); }
     }
+
+    private static bool MatchesFormat(ReadOnlySpan<byte> bytes, string extension)
+    {
+        if (bytes.Length is < 12 or > MaxBytes) return false;
+        return extension == ".jpg"
+            ? bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF && bytes[^2] == 0xFF && bytes[^1] == 0xD9
+            : bytes[..4].SequenceEqual("RIFF"u8) && bytes.Slice(8, 4).SequenceEqual("WEBP"u8);
+    }
+
+    private static string FileName(ReadOnlySpan<byte> bytes, string extension) => $"{Convert.ToHexStringLower(SHA256.HashData(bytes))}{extension}";
 }

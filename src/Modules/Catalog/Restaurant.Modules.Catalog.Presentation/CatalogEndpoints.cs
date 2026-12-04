@@ -35,7 +35,7 @@ public static class CatalogEndpoints
             .WithDescription("Read-only public menu. If Authorization: Guest <session token> is supplied, the host requires an active Seating grant. Menu access alone never grants ordering rights. Responses are not cached.");
         endpoints.MapGet("/api/public/menu-images/{itemId:guid}/{name}", (Guid itemId, string name, Microsoft.Extensions.Configuration.IConfiguration config) =>
         {
-            if (!System.Text.RegularExpressions.Regex.IsMatch(name, @"\A[0-9a-f]{64}\.webp\z")) return Results.NotFound();
+            if (MenuImageFormat.PublishedContentType(name) is null) return Results.NotFound();
             if (!Uri.TryCreate(config["MenuImages:PublicBaseUrl"], UriKind.Absolute, out var url) || url.Scheme != "https")
                 return Results.StatusCode(503);
             return Results.Redirect($"{url.AbsoluteUri.TrimEnd('/')}/menu/{itemId:N}/{name}");

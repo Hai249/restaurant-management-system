@@ -9710,6 +9710,12 @@
           "bytes": {
             "type": "integer",
             "format": "int32"
+          },
+          "contentType": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -9742,6 +9748,12 @@
           },
           "version": {
             "type": "string"
+          },
+          "contentType": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
