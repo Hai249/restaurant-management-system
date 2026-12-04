@@ -68,6 +68,8 @@ Chuỗi giao dịch: 2 đợt, 4 phần món, 2 trạm; một chuyển khoản c
 
 Lịch sử chạy giữ cả lỗi harness ban đầu: đường dẫn mở phiên, thiếu idempotency, xác nhận switch bất đồng bộ, selector trùng nút và chờ sai cấp heading. Kết luận dựa trên kết quả cuối của từng nhóm, không xóa lịch sử thất bại.
 
+Một lượt CI phát hiện bài đăng nhập Admin thiếu fixture đọc danh sách tài khoản. Đã bổ sung phản hồi đúng hợp đồng và chờ trang tài khoản tải xong; kiểm tra lặp 8 lần đạt. Đây là sửa bài kiểm thử; đăng nhập Admin với backend thật đã đạt riêng.
+
 Kiểm tra ảnh phát hiện trang số đếm gọi thêm inventory/catalog dù tài khoản không có inventory.catalog.manage. Đã ẩn tab danh mục và ngừng gọi API này với Nhân viên/Bếp/Bar; kiểm tra lại backend thật xác nhận không có thông báo Forbidden.
 
 Chưa nghiệm thu tải lớn, Safari thật, thiết bị cảm ứng thật, toàn bộ hoàn tiền/miễn thu/làm lại món và R2 production. Luồng ảnh WebP/JPEG đã được hồi quy với fixture; DB local chưa cấu hình kho ảnh nên ảnh món trống được giữ đúng theo dữ liệu.

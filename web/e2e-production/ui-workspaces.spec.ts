@@ -261,6 +261,10 @@ for (const [label, permissions, path] of [
             permissions: [...permissions],
         });
         await readFixtures(page);
+        if (label === "admin")
+            await page.route("**/api/identity/accounts**", (route) =>
+                route.fulfill({ json: { items: [], total: 0 } }),
+            );
         await page.goto("/login");
         await page
             .getByLabel("Tài khoản", { exact: true })
@@ -283,6 +287,20 @@ for (const [label, permissions, path] of [
         await expect(page).toHaveURL(
             new RegExp(path === "/" ? "/$" : path + "$"),
         );
+        if (label === "admin") {
+            await expect(
+                page.getByRole("heading", {
+                    name: "Quản lý tài khoản",
+                    exact: true,
+                }),
+            ).toBeVisible();
+            await expect(
+                page.getByRole("heading", {
+                    name: "Danh sách tài khoản (0)",
+                    exact: true,
+                }),
+            ).toBeVisible();
+        }
     });
 }
 
