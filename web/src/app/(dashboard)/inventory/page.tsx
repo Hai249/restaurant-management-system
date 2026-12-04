@@ -38,10 +38,14 @@ function InventoryWorkspace() {
         !currentDay.isError && currentDay.data?.status === "DANG_BAN";
     const api = createInventoryApi();
     const client = useQueryClient();
-    const [tab, setTab] = useState<"catalog" | "counts" | "adjust">("catalog");
+    const canCatalog = can("inventory.catalog.manage");
+    const [tab, setTab] = useState<"catalog" | "counts" | "adjust">(
+        canCatalog ? "catalog" : "counts",
+    );
     const catalog = useQuery({
         queryKey: ["inventory", "catalog"],
         queryFn: api.catalog,
+        enabled: tab === "catalog" && canCatalog,
         retry: false,
     });
     const counts = useQuery({
@@ -113,7 +117,8 @@ function InventoryWorkspace() {
                     aria-label="Tải lại kho"
                     title="Tải lại kho"
                     onClick={() => {
-                        void catalog.refetch();
+                        if (tab === "catalog" && canCatalog)
+                            void catalog.refetch();
                         void currentDay.refetch();
                         if (tab === "counts" && day) void counts.refetch();
                     }}
@@ -122,12 +127,14 @@ function InventoryWorkspace() {
                 </Button>
             </header>
             <div className="flex flex-wrap gap-2 border-b">
-                <Button
-                    variant={tab === "catalog" ? "default" : "ghost"}
-                    onClick={() => setTab("catalog")}
-                >
-                    Nguyên liệu
-                </Button>
+                {canCatalog && (
+                    <Button
+                        variant={tab === "catalog" ? "default" : "ghost"}
+                        onClick={() => setTab("catalog")}
+                    >
+                        Nguyên liệu
+                    </Button>
+                )}
                 <Button
                     variant={tab === "counts" ? "default" : "ghost"}
                     onClick={() => setTab("counts")}
@@ -154,7 +161,7 @@ function InventoryWorkspace() {
                     {message}
                 </p>
             )}
-            {catalog.isError && (
+            {tab === "catalog" && catalog.isError && (
                 <p role="alert" className="text-red-700">
                     {catalog.error.message}
                 </p>

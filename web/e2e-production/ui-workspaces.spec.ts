@@ -799,6 +799,48 @@ test("cash collection keeps input across tabs and retries the same payment key",
     ).toBeLessThanOrEqual(390);
 });
 
+test("staff counts never request the manager-only ingredient catalog", async ({
+    page,
+}) => {
+    await mockIdentity(page, { permissions: ["inventory.counts.enter"] });
+    await readFixtures(page);
+    let catalogReads = 0;
+    await page.route("**/api/inventory/catalog", (route) => {
+        catalogReads++;
+        return route.fulfill({ status: 403, json: { code: "Forbidden" } });
+    });
+    await page.route("**/api/inventory/days/day/counts", (route) =>
+        route.fulfill({
+            json: [
+                {
+                    ingredientId: 1,
+                    name: "Gạo",
+                    openingQuantity: 0,
+                    draft: 0,
+                    approved: null,
+                    version: "AQ==",
+                },
+            ],
+        }),
+    );
+    await page.goto("/inventory");
+    await expect(page.getByLabel("Số đếm Gạo", { exact: true })).toBeVisible();
+    await expect(
+        page.getByRole("button", { name: "Lưu nháp", exact: true }),
+    ).toBeEnabled();
+    await expect(
+        page.getByRole("button", { name: "Duyệt", exact: true }),
+    ).toHaveCount(0);
+    await expect(
+        page.getByRole("button", { name: "Nguyên liệu", exact: true }),
+    ).toHaveCount(0);
+    await page
+        .getByRole("button", { name: "Tải lại kho", exact: true })
+        .click();
+    await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
+    expect(catalogReads).toBe(0);
+});
+
 test("order drafts stay with their order and retain every line after a failed send", async ({
     page,
 }) => {
