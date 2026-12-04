@@ -6,6 +6,8 @@ import { useSearchParams } from "next/navigation";
 import { usePermissions } from "@/components/permission-provider";
 import { useAuth } from "@/components/auth/auth-provider";
 import { Button } from "@/components/ui/button";
+import { createRequestKey } from "@/lib/request-key";
+import { cn } from "@/lib/utils";
 import { catalogApi, formatPrice } from "@/features/catalog/api";
 import { BillingLive } from "@/features/billing/billing-live";
 import { KitchenLive } from "@/features/kitchen/kitchen-live";
@@ -74,13 +76,63 @@ function OrdersWorkspace() {
         refetchInterval: 5000,
     });
     const params = useSearchParams();
+    const [tab, setTab] = useState(() => {
+        const requested = params.get("tab");
+        if (requested === "serve" && can("fulfillment.portions.serve"))
+            return requested;
+        if (requested === "pay" && can("billing.payments.collect"))
+            return requested;
+        return requested === "confirm" ? "confirm" : "order";
+    });
+    const sessionId = params.get("sessionId");
     const [selected, select] = useState<number | null>(() => {
         const value = Number(params.get("orderId"));
         return Number.isSafeInteger(value) && value > 0 ? value : null;
     });
-    const order = orders.data?.items.find(
-        (item) => Number(item.id) === selected,
+    const listedOrder = orders.data?.items.find((item) =>
+        selected !== null
+            ? Number(item.id) === selected
+            : sessionId !== null && String(item.sessionId) === sessionId,
     );
+    const lookup = useQuery<LiveOrder | null>({
+        queryKey: ["live-orders", "lookup", user?.id, selected, sessionId],
+        enabled:
+            allowed &&
+            !listedOrder &&
+            !!orders.data &&
+            (selected !== null || sessionId !== null),
+        retry: false,
+        refetchInterval: (query) => (query.state.data ? 3000 : false),
+        queryFn: async ({ signal }) => {
+            for (let index = 0; index <= 10000; index++) {
+                const result = await salesRequest<{
+                    items: LiveOrder[];
+                    total: number;
+                }>(
+                    `/api/sales/orders/?page=${index}&pageSize=100`,
+                    undefined,
+                    undefined,
+                    signal,
+                );
+                const match = result.items.find((value) =>
+                    selected !== null
+                        ? Number(value.id) === selected
+                        : String(value.sessionId) === sessionId,
+                );
+                if (match) return match;
+                if (
+                    (index + 1) * 100 >= result.total ||
+                    result.items.length === 0
+                )
+                    return null;
+            }
+            return null;
+        },
+    });
+    const order = listedOrder ?? lookup.data;
+    const scopedCode =
+        order?.code ??
+        (selected !== null || sessionId !== null ? "" : undefined);
     const [destination, setDestination] = useState("takeaway");
     const [customer, setCustomer] = useState("");
     const [itemId, setItem] = useState("");
@@ -136,13 +188,39 @@ function OrdersWorkspace() {
     return (
         <div className="space-y-6">
             <header className="flex flex-wrap items-center justify-between gap-3">
-                <h1 className="text-2xl font-semibold">
-                    Gọi món, phục vụ và thu tiền
-                </h1>
+                <h1 className="text-2xl font-semibold">Đơn hàng</h1>
                 <Link href="/tables" className="underline">
                     Mở phiên / chuyển bàn
                 </Link>
             </header>
+            <nav
+                aria-label="Công việc đơn hàng"
+                className="flex flex-wrap gap-1 border-b"
+            >
+                {[
+                    ["order", "Gọi món", true],
+                    ["confirm", "Chờ xác nhận", true],
+                    ["serve", "Giao món", can("fulfillment.portions.serve")],
+                    ["pay", "Thu tiền", can("billing.payments.collect")],
+                ]
+                    .filter(([, , permitted]) => permitted)
+                    .map(([value, label]) => (
+                        <button
+                            key={String(value)}
+                            type="button"
+                            aria-pressed={tab === value}
+                            className={cn(
+                                "min-h-11 border-b-2 px-3 py-2 text-sm font-medium",
+                                tab === value
+                                    ? "border-primary text-primary"
+                                    : "border-transparent text-muted-foreground",
+                            )}
+                            onClick={() => setTab(String(value))}
+                        >
+                            {label}
+                        </button>
+                    ))}
+            </nav>
             {error && (
                 <p
                     role="alert"
@@ -179,8 +257,9 @@ function OrdersWorkspace() {
                 </p>
             )}
             <section
+                hidden={tab !== "order"}
                 aria-label="Thực đơn hôm nay"
-                className="rounded-xl border bg-white p-4"
+                className="border-b pb-4"
             >
                 <h2 className="mb-3 text-lg font-semibold">Thực đơn hôm nay</h2>
                 <div className="flex flex-wrap gap-3">
@@ -217,18 +296,21 @@ function OrdersWorkspace() {
                         })}
                 </div>
             </section>
-            <div className="grid gap-6 xl:grid-cols-[minmax(280px,1fr)_minmax(0,2fr)]">
-                <section className="space-y-4 rounded-xl border bg-white p-4">
+            <div className="grid gap-5 lg:grid-cols-[15rem_minmax(0,1fr)]">
+                <section className="min-w-0 space-y-4 lg:border-r lg:pr-4">
                     <h2 className="text-lg font-semibold">Đơn đang mở</h2>
                     {orders.isLoading && <p role="status">Đang tải đơn…</p>}
                     {!orders.isLoading && orders.data?.items.length === 0 && (
                         <p>Chưa có đơn mở.</p>
                     )}
-                    <ul className="space-y-2">
+                    <ul className="flex gap-2 overflow-x-auto pb-2 lg:block lg:space-y-2">
                         {orders.data?.items.map((row) => (
-                            <li key={row.id}>
+                            <li key={row.id} className="min-w-36 lg:min-w-0">
                                 <button
-                                    className={`w-full rounded border p-3 text-left ${selected === Number(row.id) ? "border-emerald-600 bg-emerald-50" : ""}`}
+                                    aria-pressed={
+                                        Number(order?.id) === Number(row.id)
+                                    }
+                                    className={`w-full rounded-md border bg-card p-3 text-left ${Number(order?.id) === Number(row.id) ? "border-primary bg-primary/10" : ""}`}
                                     onClick={() => select(Number(row.id))}
                                 >
                                     <strong>{row.code}</strong>
@@ -259,83 +341,94 @@ function OrdersWorkspace() {
                             Sau
                         </Button>
                     </div>
-                    <form
-                        className="grid gap-3 border-t pt-4"
-                        onSubmit={(event) => {
-                            event.preventDefault();
-                            if (!day.data) return;
-                            void update(async () => {
-                                const created = await salesRequest<{
-                                    id: number;
-                                }>("/api/sales/orders/", {
-                                    type:
-                                        destination === "takeaway"
-                                            ? "MANG_DI"
-                                            : "TAI_BAN",
-                                    sessionId:
-                                        destination === "takeaway"
-                                            ? null
-                                            : Number(destination),
-                                    businessDayId:
-                                        destination === "takeaway"
-                                            ? day.data!.id
-                                            : null,
-                                    customerName:
-                                        destination === "takeaway"
-                                            ? customer.trim() || null
-                                            : null,
-                                });
-                                select(Number(created.id));
-                                setPage(0);
-                            }, "Đã tạo đơn. Chọn món để gửi đợt đầu tiên.");
-                        }}
+                    <details
+                        open={!order}
+                        hidden={tab !== "order"}
+                        className="border-t pt-3"
                     >
-                        <h3 className="font-semibold">Tạo đơn</h3>
-                        <label>
-                            Phục vụ
-                            <select
-                                aria-label="Phục vụ"
-                                className="mt-1 min-h-11 w-full rounded border p-2"
-                                value={destination}
-                                onChange={(event) =>
-                                    setDestination(event.target.value)
+                        <summary className="min-h-11 cursor-pointer text-sm font-semibold">
+                            Tạo đơn mới
+                        </summary>
+                        <form
+                            hidden={tab !== "order"}
+                            className="grid gap-3 pt-3"
+                            onSubmit={(event) => {
+                                event.preventDefault();
+                                if (!day.data) return;
+                                void update(async () => {
+                                    const created = await salesRequest<{
+                                        id: number;
+                                    }>("/api/sales/orders/", {
+                                        type:
+                                            destination === "takeaway"
+                                                ? "MANG_DI"
+                                                : "TAI_BAN",
+                                        sessionId:
+                                            destination === "takeaway"
+                                                ? null
+                                                : Number(destination),
+                                        businessDayId:
+                                            destination === "takeaway"
+                                                ? day.data!.id
+                                                : null,
+                                        customerName:
+                                            destination === "takeaway"
+                                                ? customer.trim() || null
+                                                : null,
+                                    });
+                                    select(Number(created.id));
+                                    setPage(0);
+                                }, "Đã tạo đơn. Chọn món để gửi đợt đầu tiên.");
+                            }}
+                        >
+                            <label>
+                                Phục vụ
+                                <select
+                                    aria-label="Phục vụ"
+                                    className="mt-1 min-h-11 w-full rounded border p-2"
+                                    value={destination}
+                                    onChange={(event) =>
+                                        setDestination(event.target.value)
+                                    }
+                                >
+                                    <option value="takeaway">Mang về</option>
+                                    {tables.map((table) => (
+                                        <option
+                                            key={table.id}
+                                            value={String(table.session!.id)}
+                                        >
+                                            {table.name}
+                                        </option>
+                                    ))}
+                                </select>
+                            </label>
+                            {destination === "takeaway" && (
+                                <label>
+                                    Tên khách
+                                    <input
+                                        className="mt-1 min-h-11 w-full rounded border p-2"
+                                        value={customer}
+                                        onChange={(event) =>
+                                            setCustomer(event.target.value)
+                                        }
+                                        maxLength={150}
+                                    />
+                                </label>
+                            )}
+                            <Button
+                                disabled={
+                                    busy || day.data?.status !== "DANG_BAN"
                                 }
                             >
-                                <option value="takeaway">Mang về</option>
-                                {tables.map((table) => (
-                                    <option
-                                        key={table.id}
-                                        value={String(table.session!.id)}
-                                    >
-                                        {table.name}
-                                    </option>
-                                ))}
-                            </select>
-                        </label>
-                        {destination === "takeaway" && (
-                            <label>
-                                Tên khách
-                                <input
-                                    className="mt-1 min-h-11 w-full rounded border p-2"
-                                    value={customer}
-                                    onChange={(event) =>
-                                        setCustomer(event.target.value)
-                                    }
-                                    maxLength={150}
-                                />
-                            </label>
-                        )}
-                        <Button
-                            disabled={busy || day.data?.status !== "DANG_BAN"}
-                        >
-                            Tạo đơn mới
-                        </Button>
-                    </form>
+                                Tạo đơn mới
+                            </Button>
+                        </form>
+                    </details>
                 </section>
                 <div className="space-y-6">
                     {order ? (
                         <>
-                            <section className="space-y-4 rounded-xl border bg-white p-4">
+                            <section className="space-y-4">
                                 <h2 className="text-xl font-semibold">
                                     {order.code} ·{" "}
                                     {order.tableLabel ??
@@ -367,6 +460,7 @@ function OrdersWorkspace() {
                                     )}
                                 </nav>
                                 <form
+                                    hidden={tab !== "order"}
                                     className="grid gap-3 sm:grid-cols-2"
                                     onSubmit={(event) => {
                                         event.preventDefault();
@@ -393,7 +487,7 @@ function OrdersWorkspace() {
                                         )
                                             attempt.current = {
                                                 fingerprint,
-                                                key: crypto.randomUUID(),
+                                                key: createRequestKey(),
                                             };
                                         void update(async () => {
                                             await salesRequest(
@@ -572,7 +666,10 @@ function OrdersWorkspace() {
                                         Gửi đợt món
                                     </Button>
                                 </form>
-                                <label className="block">
+                                <label
+                                    hidden={tab !== "confirm"}
+                                    className="block"
+                                >
                                     Lý do từ chối / hủy
                                     <input
                                         className="mt-1 min-h-11 w-full rounded border p-2"
@@ -582,137 +679,173 @@ function OrdersWorkspace() {
                                         }
                                     />
                                 </label>
-                                {order.batches.map((batch) => (
-                                    <article
-                                        key={batch.id}
-                                        className="space-y-2 border-t pt-3"
-                                    >
-                                        <h3 className="font-semibold">
-                                            Đợt {batch.number} ·{" "}
-                                            {labels[batch.status] ??
-                                                batch.status}
-                                        </h3>
-                                        <ul>
-                                            {batch.portions.map((portion) => (
-                                                <li key={portion.id}>
-                                                    {portion.menuItemName} ·{" "}
-                                                    {portion.variantName}
-                                                    {portion.optionNames.length
-                                                        ? " · " +
-                                                          portion.optionNames.join(
-                                                              ", ",
-                                                          )
-                                                        : ""}{" "}
-                                                    ·{" "}
-                                                    {formatPrice(
-                                                        Number(
-                                                            portion.unitPrice,
-                                                        ),
-                                                    )}
-                                                </li>
-                                            ))}
-                                        </ul>
-                                        <p>
-                                            Tổng:{" "}
-                                            {formatPrice(Number(batch.total))}
+                                <div
+                                    hidden={tab !== "confirm"}
+                                    className="space-y-4"
+                                >
+                                    {order.batches.length === 0 && (
+                                        <p className="text-sm text-muted-foreground">
+                                            Chưa có đợt món trong đơn này.
                                         </p>
-                                        {batch.status === "CHO_XAC_NHAN" && (
-                                            <div className="flex flex-wrap gap-2">
-                                                {can(
-                                                    "sales.batches.confirm",
-                                                ) && (
-                                                    <>
-                                                        <Button
-                                                            disabled={busy}
-                                                            onClick={() =>
-                                                                void update(
-                                                                    () =>
-                                                                        salesRequest(
-                                                                            `/api/sales/orders/${order.id}/batches/${batch.number}/confirm`,
-                                                                            {},
-                                                                        ),
-                                                                    "Đã xác nhận và chuyển món đến bếp/bar.",
-                                                                )
+                                    )}
+                                    {order.batches.map((batch) => (
+                                        <article
+                                            key={batch.id}
+                                            className="space-y-2 border-t pt-3"
+                                        >
+                                            <h3 className="font-semibold">
+                                                Đợt {batch.number} ·{" "}
+                                                {labels[batch.status] ??
+                                                    batch.status}
+                                            </h3>
+                                            <ul>
+                                                {batch.portions.map(
+                                                    (portion) => (
+                                                        <li key={portion.id}>
+                                                            {
+                                                                portion.menuItemName
+                                                            }{" "}
+                                                            ·{" "}
+                                                            {
+                                                                portion.variantName
                                                             }
-                                                        >
-                                                            Xác nhận đợt{" "}
-                                                            {batch.number}
-                                                        </Button>
-                                                        <Button
-                                                            variant="outline"
-                                                            disabled={
-                                                                busy ||
-                                                                !reason.trim()
-                                                            }
-                                                            onClick={() =>
-                                                                void update(
-                                                                    () =>
-                                                                        salesRequest(
-                                                                            `/api/sales/orders/${order.id}/batches/${batch.number}/reject`,
-                                                                            {
-                                                                                reason: reason.trim(),
-                                                                            },
-                                                                        ),
-                                                                    "Đã từ chối đợt món.",
-                                                                )
-                                                            }
-                                                        >
-                                                            Từ chối
-                                                        </Button>
-                                                    </>
-                                                )}
-                                                <Button
-                                                    variant="outline"
-                                                    disabled={busy}
-                                                    onClick={() =>
-                                                        void update(
-                                                            () =>
-                                                                salesRequest(
-                                                                    `/api/sales/orders/${order.id}/batches/${batch.number}/cancel`,
-                                                                    {},
+                                                            {portion.optionNames
+                                                                .length
+                                                                ? " · " +
+                                                                  portion.optionNames.join(
+                                                                      ", ",
+                                                                  )
+                                                                : ""}{" "}
+                                                            ·{" "}
+                                                            {formatPrice(
+                                                                Number(
+                                                                    portion.unitPrice,
                                                                 ),
-                                                            "Đã hủy đợt chưa xác nhận.",
-                                                        )
-                                                    }
-                                                >
-                                                    Hủy đợt
-                                                </Button>
-                                            </div>
-                                        )}
-                                    </article>
-                                ))}
+                                                            )}
+                                                        </li>
+                                                    ),
+                                                )}
+                                            </ul>
+                                            <p>
+                                                Tổng:{" "}
+                                                {formatPrice(
+                                                    Number(batch.total),
+                                                )}
+                                            </p>
+                                            {batch.status ===
+                                                "CHO_XAC_NHAN" && (
+                                                <div className="flex flex-wrap gap-2">
+                                                    {can(
+                                                        "sales.batches.confirm",
+                                                    ) && (
+                                                        <>
+                                                            <Button
+                                                                disabled={busy}
+                                                                onClick={() =>
+                                                                    void update(
+                                                                        () =>
+                                                                            salesRequest(
+                                                                                `/api/sales/orders/${order.id}/batches/${batch.number}/confirm`,
+                                                                                {},
+                                                                            ),
+                                                                        "Đã xác nhận và chuyển món đến bếp/bar.",
+                                                                    )
+                                                                }
+                                                            >
+                                                                Xác nhận đợt{" "}
+                                                                {batch.number}
+                                                            </Button>
+                                                            <Button
+                                                                variant="outline"
+                                                                disabled={
+                                                                    busy ||
+                                                                    !reason.trim()
+                                                                }
+                                                                onClick={() =>
+                                                                    void update(
+                                                                        () =>
+                                                                            salesRequest(
+                                                                                `/api/sales/orders/${order.id}/batches/${batch.number}/reject`,
+                                                                                {
+                                                                                    reason: reason.trim(),
+                                                                                },
+                                                                            ),
+                                                                        "Đã từ chối đợt món.",
+                                                                    )
+                                                                }
+                                                            >
+                                                                Từ chối
+                                                            </Button>
+                                                        </>
+                                                    )}
+                                                    <Button
+                                                        variant="outline"
+                                                        disabled={busy}
+                                                        onClick={() =>
+                                                            void update(
+                                                                () =>
+                                                                    salesRequest(
+                                                                        `/api/sales/orders/${order.id}/batches/${batch.number}/cancel`,
+                                                                        {},
+                                                                    ),
+                                                                "Đã hủy đợt chưa xác nhận.",
+                                                            )
+                                                        }
+                                                    >
+                                                        Hủy đợt
+                                                    </Button>
+                                                </div>
+                                            )}
+                                        </article>
+                                    ))}
+                                </div>
                             </section>
-                            {can("billing.payments.collect") && (
-                                <BillingLive
-                                    key={order.id}
-                                    orderId={Number(order.id)}
-                                    businessDayId={day.data?.id}
-                                />
-                            )}
-                            <Button
-                                variant="outline"
-                                disabled={busy || !day.data}
-                                onClick={() =>
-                                    void update(async () => {
-                                        await salesRequest(
-                                            `/api/billing/orders/${order.id}/close`,
-                                            { businessDayId: day.data!.id },
-                                        );
-                                        select(null);
-                                    }, "Đã đóng đơn. Với ăn tại bàn, kết thúc phiên ở Sơ đồ bàn khi khách rời đi.")
-                                }
-                            >
-                                Đóng đơn đã xử lý xong
-                            </Button>
+                            <div hidden={tab !== "pay"} className="space-y-4">
+                                {can("billing.payments.collect") && (
+                                    <BillingLive
+                                        key={order.id}
+                                        orderId={Number(order.id)}
+                                        businessDayId={day.data?.id}
+                                    />
+                                )}
+                                <Button
+                                    variant="outline"
+                                    disabled={busy || !day.data}
+                                    onClick={() =>
+                                        void update(async () => {
+                                            await salesRequest(
+                                                `/api/billing/orders/${order.id}/close`,
+                                                { businessDayId: day.data!.id },
+                                            );
+                                            select(null);
+                                        }, "Đã đóng đơn. Với ăn tại bàn, kết thúc phiên ở Sơ đồ bàn khi khách rời đi.")
+                                    }
+                                >
+                                    Đóng đơn đã xử lý xong
+                                </Button>
+                            </div>
                         </>
                     ) : (
                         <p className="rounded-xl border bg-white p-6">
-                            Chọn một đơn đang mở hoặc tạo đơn mới.
+                            {lookup.isFetching
+                                ? "Đang tìm đơn của bàn…"
+                                : lookup.isError
+                                  ? "Không tìm được đơn. Hãy tải lại danh sách để thử lại."
+                                  : sessionId
+                                    ? "Phiên bàn chưa có đơn đang mở. Chọn bàn trong mục Tạo đơn để bắt đầu."
+                                    : "Chọn một đơn đang mở hoặc tạo đơn mới."}
                         </p>
                     )}
-                    <LivePortions />
+                    <div hidden={tab !== "confirm"}>
+                        <LivePortions orderCode={scopedCode} />
+                    </div>
                     {can("fulfillment.portions.serve") && (
-                        <KitchenLive permissions={permissions} />
+                        <div hidden={tab !== "serve"}>
+                            <KitchenLive
+                                permissions={permissions}
+                                orderCode={scopedCode}
+                            />
+                        </div>
                     )}
                 </div>
             </div>

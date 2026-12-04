@@ -1,3 +1,4 @@
+import { createRequestKey } from "@/lib/request-key";
 import { displayDate } from "@/lib/vietnam-date";
 import { useState } from "react";
 import { ListOrdered } from "lucide-react";
@@ -91,7 +92,7 @@ function BatchDetail({
                                 if (editing) {
                                     const revised = {
                                         ...l,
-                                        id: crypto.randomUUID(),
+                                        id: createRequestKey(),
                                         quantity: count,
                                         cancelled: 0,
                                         cancelReason: undefined,

@@ -187,6 +187,9 @@ test("staff sends real Sales-shaped commands and reloads server-owned batches", 
     await page
         .getByRole("button", { name: "Gửi đợt món", exact: true })
         .click();
+    await page
+        .getByRole("button", { name: "Chờ xác nhận", exact: true })
+        .click();
     await expect(
         page.getByRole("heading", { name: "Đợt 1 · Chờ xác nhận" }),
     ).toBeVisible();
@@ -200,6 +203,9 @@ test("staff sends real Sales-shaped commands and reloads server-owned batches", 
     ).toBeVisible();
     await page.reload();
     await page.getByRole("button", { name: /DH-0001.*Bàn 01/ }).click();
+    await page
+        .getByRole("button", { name: "Chờ xác nhận", exact: true })
+        .click();
     await expect(
         page.getByRole("heading", { name: "Đợt 1 · Đã xác nhận" }),
     ).toBeVisible();

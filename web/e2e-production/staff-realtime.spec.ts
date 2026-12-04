@@ -149,6 +149,9 @@ test("two browsers see a transferred session, availability and portion changes w
         const card = (p: Page, id: number) =>
             p.getByRole("article", { name: "Bàn " + id, exact: true });
         await expect(card(other, 1)).toContainText("Đang dùng");
+        await card(page, 1)
+            .getByText("Thao tác phiên", { exact: true })
+            .click();
         await card(page, 1).getByRole("button", { name: "Chuyển bàn" }).click();
         const dialog = page.getByRole("dialog");
         await dialog.getByLabel("Bàn đích").selectOption("2");
@@ -187,6 +190,13 @@ test("two browsers see a transferred session, availability and portion changes w
             await expect(dish).toBeEnabled({ timeout: 2000 });
         });
         await page.goto("/orders");
+        await Promise.all(
+            [page, other].map((p) =>
+                p
+                    .getByRole("button", { name: "Chờ xác nhận", exact: true })
+                    .click(),
+            ),
+        );
         const live = (p: Page) =>
             p.getByRole("region", { name: "Phần món trên đơn đang mở" });
         await live(page).getByRole("button", { name: "Sửa ghi chú" }).click();

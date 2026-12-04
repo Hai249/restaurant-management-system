@@ -7,6 +7,10 @@ import { LayoutGrid, Plus, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { GuestInviteButton } from "./guest-invite";
 import { cn } from "@/lib/utils";
+import { createRequestKey } from "@/lib/request-key";
+import Link from "next/link";
+import { usePermissions } from "@/components/permission-provider";
+import { canAccess } from "@/lib/auth/route-permissions";
 import { SeatingEditor, type SeatingEditorAction } from "./seating-editor";
 import {
     describeSeatingFailure,
@@ -40,12 +44,13 @@ function TableCard({
     onEdit: (action: SeatingEditorAction) => void;
 }) {
     const session = table.session;
+    const { can } = usePermissions();
     return (
         <article
             aria-label={table.name}
             className={cn(
-                "flex flex-col gap-3 rounded-xl border p-4 shadow-sm",
-                session ? "border-emerald-400 bg-emerald-50" : "bg-card",
+                "flex min-w-0 flex-col gap-3 rounded-md border bg-card p-4",
+                session ? "border-primary/40" : "",
             )}
         >
             <div className="flex items-start justify-between gap-2">
@@ -82,6 +87,14 @@ function TableCard({
                 <div className="flex flex-wrap gap-2">
                     {session ? (
                         <>
+                            {canAccess("/orders", can) && (
+                                <Link
+                                    href={`/orders?sessionId=${encodeURIComponent(session.id)}`}
+                                    className="flex min-h-11 items-center justify-center rounded-md bg-primary px-4 text-sm font-semibold text-primary-foreground"
+                                >
+                                    Mở đơn
+                                </Link>
+                            )}
                             {guestInvites && (
                                 <GuestInviteButton
                                     key={session.id}
@@ -89,40 +102,47 @@ function TableCard({
                                     name={table.name}
                                 />
                             )}
-                            <Button
-                                size="sm"
-                                variant="outline"
-                                disabled={disabled || !hasFreeTable}
-                                onClick={() =>
-                                    onEdit({
-                                        kind: "transfer",
-                                        from: table,
-                                        session,
-                                    })
-                                }
-                            >
-                                Chuyển bàn
-                            </Button>
-                            <Button
-                                size="sm"
-                                variant="outline"
-                                disabled={disabled}
-                                onClick={() =>
-                                    onEdit({
-                                        kind: "confirm",
-                                        title: `Đóng phiên ${table.name}`,
-                                        label: "Đóng phiên",
-                                        description:
-                                            "Sau khi đóng phiên, bàn sẽ trở về trạng thái Trống.",
-                                        change: {
-                                            kind: "closeSession",
-                                            session,
-                                        },
-                                    })
-                                }
-                            >
-                                Đóng phiên
-                            </Button>
+                            <details className="relative">
+                                <summary className="flex min-h-11 cursor-pointer items-center rounded-md border px-3 text-sm">
+                                    Thao tác phiên
+                                </summary>
+                                <div className="absolute right-0 z-10 grid w-52 gap-2 rounded-md border bg-card p-3 shadow-md">
+                                    <Button
+                                        size="sm"
+                                        variant="outline"
+                                        disabled={disabled || !hasFreeTable}
+                                        onClick={() =>
+                                            onEdit({
+                                                kind: "transfer",
+                                                from: table,
+                                                session,
+                                            })
+                                        }
+                                    >
+                                        Chuyển bàn
+                                    </Button>
+                                    <Button
+                                        size="sm"
+                                        variant="outline"
+                                        disabled={disabled}
+                                        onClick={() =>
+                                            onEdit({
+                                                kind: "confirm",
+                                                title: `Đóng phiên ${table.name}`,
+                                                label: "Đóng phiên",
+                                                description:
+                                                    "Sau khi đóng phiên, bàn sẽ trở về trạng thái Trống.",
+                                                change: {
+                                                    kind: "closeSession",
+                                                    session,
+                                                },
+                                            })
+                                        }
+                                    >
+                                        Đóng phiên
+                                    </Button>
+                                </div>
+                            </details>
                         </>
                     ) : (
                         <Button
@@ -252,7 +272,7 @@ function BoardContent({
             }
             const payload = JSON.stringify(change);
             if (intent.current?.payload !== payload)
-                intent.current = { payload, key: crypto.randomUUID() };
+                intent.current = { payload, key: createRequestKey() };
             await mutation.mutateAsync({ change, key: intent.current.key });
             setEditor(null);
         } catch (error) {
@@ -281,7 +301,7 @@ function BoardContent({
                 <h1 className="flex items-center gap-2 text-xl font-semibold">
                     <LayoutGrid
                         aria-hidden="true"
-                        className="size-5 text-red-600"
+                        className="size-5 text-primary"
                     />
                     Sơ đồ bàn và khu vực
                 </h1>
@@ -320,7 +340,7 @@ function BoardContent({
             )}
             {board && (
                 <>
-                    <div className="flex flex-wrap items-center gap-3 rounded-xl border bg-card p-3 text-sm">
+                    <div className="flex flex-wrap items-center gap-3 border-b pb-3 text-sm">
                         <label className="flex items-center gap-2">
                             Khu vực
                             <select
@@ -380,7 +400,7 @@ function BoardContent({
                             <section
                                 key={area.id}
                                 aria-label={area.name}
-                                className="space-y-3 rounded-xl border bg-muted/30 p-4"
+                                className="space-y-3"
                             >
                                 <div className="flex flex-wrap items-center justify-between gap-2">
                                     <div className="min-w-0">

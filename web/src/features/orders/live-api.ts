@@ -28,11 +28,12 @@ export async function salesRequest<T>(
     path: string,
     body?: unknown,
     key?: string,
+    signal?: AbortSignal,
 ): Promise<T> {
     const response = await authFetch(
         path,
         body === undefined
-            ? { cache: "no-store" }
+            ? { cache: "no-store", signal }
             : {
                   method: "POST",
                   headers: {

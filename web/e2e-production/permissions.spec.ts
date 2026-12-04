@@ -44,7 +44,7 @@ test("granted menu/report permissions allow routes; revocation hides menu and bl
     await page.locator('a[href="/reports"]').last().click();
     await expect(page).toHaveURL(/\/reports$/);
     await expect(
-        page.getByRole("heading", { name: "Báo cáo KD", exact: true }),
+        page.getByRole("heading", { name: "Báo cáo kinh doanh", exact: true }),
     ).toBeVisible();
     await expect(
         page.getByRole("heading", { name: "Bạn không có quyền truy cập" }),
@@ -83,7 +83,7 @@ test("MVP navigation omits retired prototype pages and preserves mobile access",
 
     await page.goto("/");
     await expect(
-        page.getByRole("heading", { name: "Truy cập nhanh" }),
+        page.getByRole("heading", { name: "Không gian làm việc" }),
     ).toBeVisible();
     for (const path of retiredRoutes) {
         await expect(page.locator(`a[href="${path}"]`)).toHaveCount(0);

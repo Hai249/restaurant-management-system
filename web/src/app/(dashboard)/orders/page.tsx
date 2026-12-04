@@ -41,7 +41,7 @@ function OrderRoute() {
             </LiveQueryScope>
         );
     }
-    return <LiveOrders />;
+    return <LiveOrders key={params.toString()} />;
 }
 function OrderIncidents({ orderId }: { orderId?: string }) {
     const [input, setInput] = useState(orderId ?? "");

@@ -183,9 +183,7 @@ test("manage a subordinate account and sign in with its reset password", async (
         await expect(row).toBeVisible();
     }
     await page.setViewportSize({ width: 1366, height: 820 });
-    await page
-        .getByRole("button", { name: "Đăng xuất phiên làm việc" })
-        .click();
+    await page.getByRole("button", { name: "Đăng xuất", exact: true }).click();
     await expect(page).toHaveURL(/\/login$/);
     await page.route("**/api/identity/login", (r) => {
         const body = r.request().postDataJSON();
@@ -215,7 +213,7 @@ test("manage a subordinate account and sign in with its reset password", async (
         .getByLabel("Mật khẩu", { exact: true })
         .fill("ResetOnlyPass123!");
     await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
-    await expect(page).toHaveURL(/\/sales-day$/);
+    await expect(page).toHaveURL(/\/profile$/);
     await expect(page.locator('a[href="/profile"]').first()).toContainText(
         "nhanvien06",
     );

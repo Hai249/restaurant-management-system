@@ -1,3 +1,4 @@
+import { createRequestKey } from "@/lib/request-key";
 import { authFetch } from "@/lib/auth/auth-client";
 
 export type FulfillmentStation = "BEP" | "BAR";
@@ -79,7 +80,7 @@ export function createFulfillmentApi(request: typeof authFetch = authFetch) {
                     body: JSON.stringify({
                         station: ticket.station,
                         version: ticket.version,
-                        requestKey: crypto.randomUUID(),
+                        requestKey: createRequestKey(),
                     }),
                 },
             );

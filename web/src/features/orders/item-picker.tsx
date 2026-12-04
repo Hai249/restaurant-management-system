@@ -1,3 +1,4 @@
+import { createRequestKey } from "@/lib/request-key";
 import { useEffect, useRef, useState } from "react";
 import {
     formatPrice,
@@ -51,7 +52,7 @@ export function ItemPicker({
                         add({
                             ...choice,
                             ...quote(menu, choice),
-                            id: crypto.randomUUID(),
+                            id: createRequestKey(),
                             quantity: 1,
                         });
                         close();

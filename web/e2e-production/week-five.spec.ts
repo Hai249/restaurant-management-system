@@ -5,6 +5,10 @@ test("verified guest retries a limited batch and tracks it at 360px", async ({
     page,
 }) => {
     await page.setViewportSize({ width: 360, height: 740 });
+    await page.addInitScript(() => {
+        // Match the Web Crypto API available over a phone's local HTTP connection.
+        Object.defineProperty(crypto, "randomUUID", { value: undefined });
+    });
     await mockPublicMenu(page);
     const api = "**/api/public/guest-access/";
     await page.route(api + "exchange", (r) =>
@@ -51,7 +55,9 @@ test("verified guest retries a limited batch and tracks it at 360px", async ({
     );
     await send.click();
     await expect(page.getByText("Đợt vừa gửi · Đã xác nhận")).toBeVisible();
-    expect(keys[0]).toBeTruthy();
+    expect(keys[0]).toMatch(
+        /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i,
+    );
     expect(keys).toEqual([keys[0], keys[0]]);
     expect(
         await page.evaluate(() => document.documentElement.scrollWidth),

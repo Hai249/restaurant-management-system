@@ -28,7 +28,7 @@ interface AuthContextValue {
     user: Account | null;
     isLoading: boolean;
     isAuthenticated: boolean;
-    login: (u: string, p: string) => Promise<void>;
+    login: (u: string, p: string) => Promise<Account>;
     logout: () => Promise<void>;
     changePassword: (
         currentPassword: string,
@@ -113,6 +113,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const login = useCallback(async (u: string, p: string) => {
         const result = await clientLogin(u, p);
         setUser(result.account);
+        return result.account;
     }, []);
 
     const logout = useCallback(async () => {
