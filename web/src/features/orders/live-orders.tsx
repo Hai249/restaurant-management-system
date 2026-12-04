@@ -47,6 +47,9 @@ function OrdersWorkspace() {
     const allowed = can("sales.orders.manage");
     const availability = useAvailability(allowed);
     const [page, setPage] = useState(0);
+    const [menuSearch, setMenuSearch] = useState("");
+    const [menuGroup, setMenuGroup] = useState("");
+    const detailRef = useRef<HTMLDivElement>(null);
     const orders = useQuery({
         queryKey: ["live-orders", user?.id, page],
         queryFn: () =>
@@ -186,7 +189,7 @@ function OrdersWorkspace() {
     if (!allowed)
         return <p role="status">Bạn không có quyền quản lý đơn hàng.</p>;
     return (
-        <div className="space-y-6">
+        <div className="orders-workspace redesign-page">
             <header className="flex flex-wrap items-center justify-between gap-3">
                 <h1 className="text-2xl font-semibold">Đơn hàng</h1>
                 <Link href="/tables" className="underline">
@@ -256,49 +259,14 @@ function OrdersWorkspace() {
                     </Link>
                 </p>
             )}
-            <section
-                hidden={tab !== "order"}
-                aria-label="Thực đơn hôm nay"
-                className="border-b pb-4"
-            >
-                <h2 className="mb-3 text-lg font-semibold">Thực đơn hôm nay</h2>
-                <div className="flex flex-wrap gap-3">
-                    {menu.data?.items
-                        .filter((value) => value.active)
-                        .map((value) => {
-                            const sold = availability.data
-                                ? unavailableItem(
-                                      availability.data,
-                                      menu.data!,
-                                      value,
-                                  )
-                                : false;
-                            return (
-                                <button
-                                    key={value.id}
-                                    disabled={sold}
-                                    className="w-36 rounded border p-2 text-left disabled:opacity-50"
-                                    onClick={() => {
-                                        setItem(value.id);
-                                        setVariant("");
-                                        setOptions([]);
-                                    }}
-                                >
-                                    <MenuPhoto
-                                        objectKey={value.imageObjectKey}
-                                    />
-                                    <span>
-                                        {value.name}
-                                        {sold ? " · Hết món" : ""}
-                                    </span>
-                                </button>
-                            );
-                        })}
-                </div>
-            </section>
-            <div className="grid gap-5 lg:grid-cols-[15rem_minmax(0,1fr)]">
-                <section className="min-w-0 space-y-4 lg:border-r lg:pr-4">
-                    <h2 className="text-lg font-semibold">Đơn đang mở</h2>
+            <div className="order-layout" data-stage={tab}>
+                <aside className="order-list">
+                    <div className="panel-heading">
+                        <h2>Đơn đang mở</h2>
+                        <span className="count-pill">
+                            {orders.data?.total ?? "—"}
+                        </span>
+                    </div>
                     {orders.isLoading && <p role="status">Đang tải đơn…</p>}
                     {!orders.isLoading && orders.data?.items.length === 0 && (
                         <p>Chưa có đơn mở.</p>
@@ -424,8 +392,125 @@ function OrdersWorkspace() {
                             </Button>
                         </form>
                     </details>
+                </aside>
+                <section
+                    hidden={tab !== "order"}
+                    aria-label="Thực đơn hôm nay"
+                    className="order-menu"
+                >
+                    <div className="panel-heading">
+                        <h2>Thực đơn hôm nay</h2>
+                        <span className="text-xs text-muted-foreground">
+                            {menu.data?.items.filter((value) => value.active)
+                                .length ?? 0}{" "}
+                            món
+                        </span>
+                    </div>
+                    <input
+                        aria-label="Tìm món"
+                        placeholder="Tìm món trong thực đơn…"
+                        className="menu-search mb-4"
+                        value={menuSearch}
+                        onChange={(event) => setMenuSearch(event.target.value)}
+                    />
+                    <div
+                        className="menu-categories"
+                        aria-label="Danh mục thực đơn"
+                    >
+                        {[
+                            { id: "", name: "Tất cả" },
+                            ...(menu.data?.groups.filter(
+                                (group) => group.active,
+                            ) ?? []),
+                        ].map((group) => (
+                            <button
+                                key={group.id}
+                                type="button"
+                                aria-pressed={menuGroup === group.id}
+                                onClick={() => setMenuGroup(group.id)}
+                            >
+                                {group.name}
+                            </button>
+                        ))}
+                    </div>
+                    <div className="menu-grid">
+                        {menu.data?.items
+                            .filter(
+                                (value) =>
+                                    value.active &&
+                                    (!menuGroup ||
+                                        value.groupId === menuGroup) &&
+                                    value.name
+                                        .toLocaleLowerCase("vi")
+                                        .includes(
+                                            menuSearch.toLocaleLowerCase("vi"),
+                                        ),
+                            )
+                            .map((value) => {
+                                const sold = availability.data
+                                    ? unavailableItem(
+                                          availability.data,
+                                          menu.data!,
+                                          value,
+                                      )
+                                    : false;
+                                return (
+                                    <button
+                                        key={value.id}
+                                        disabled={sold}
+                                        className="menu-tile rounded border p-2 text-left disabled:opacity-50"
+                                        aria-label={
+                                            value.name +
+                                            (sold ? " · Hết món" : "")
+                                        }
+                                        aria-pressed={itemId === value.id}
+                                        onClick={() => {
+                                            setItem(value.id);
+                                            setVariant("");
+                                            setOptions([]);
+                                            if (
+                                                window.matchMedia(
+                                                    "(max-width: 767px)",
+                                                ).matches
+                                            )
+                                                detailRef.current?.scrollIntoView(
+                                                    {
+                                                        block: "start",
+                                                        behavior:
+                                                            window.matchMedia(
+                                                                "(prefers-reduced-motion: reduce)",
+                                                            ).matches
+                                                                ? "auto"
+                                                                : "smooth",
+                                                    },
+                                                );
+                                        }}
+                                    >
+                                        <MenuPhoto
+                                            objectKey={value.imageObjectKey}
+                                        />
+                                        <span>
+                                            {value.name}
+                                            {sold ? " · Hết món" : ""}
+                                        </span>
+                                        <strong className="block text-sm text-primary">
+                                            {value.variants.find(
+                                                (variant) => variant.active,
+                                            )
+                                                ? formatPrice(
+                                                      value.variants.find(
+                                                          (variant) =>
+                                                              variant.active,
+                                                      )!.price,
+                                                  )
+                                                : "Chưa có giá bán"}
+                                        </strong>
+                                    </button>
+                                );
+                            })}
+                    </div>
                 </section>
-                <div className="space-y-6">
+                <div ref={detailRef} className="order-detail space-y-6">
                     {order ? (
                         <>
                             <section className="space-y-4">
@@ -515,7 +600,19 @@ function OrdersWorkspace() {
                                         >
                                             <option value="">Chọn món</option>
                                             {menu.data?.items
-                                                .filter((value) => value.active)
+                                                .filter(
+                                                    (value) =>
+                                                        value.active &&
+                                                        value.name
+                                                            .toLocaleLowerCase(
+                                                                "vi",
+                                                            )
+                                                            .includes(
+                                                                menuSearch.toLocaleLowerCase(
+                                                                    "vi",
+                                                                ),
+                                                            ),
+                                                )
                                                 .map((value) => (
                                                     <option
                                                         key={value.id}
@@ -537,7 +634,19 @@ function OrdersWorkspace() {
                                             }
                                         >
                                             {item?.variants
-                                                .filter((value) => value.active)
+                                                .filter(
+                                                    (value) =>
+                                                        value.active &&
+                                                        value.name
+                                                            .toLocaleLowerCase(
+                                                                "vi",
+                                                            )
+                                                            .includes(
+                                                                menuSearch.toLocaleLowerCase(
+                                                                    "vi",
+                                                                ),
+                                                            ),
+                                                )
                                                 .map((value) => (
                                                     <option
                                                         key={value.id}

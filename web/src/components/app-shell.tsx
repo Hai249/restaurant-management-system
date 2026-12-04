@@ -54,7 +54,11 @@ export function AppShell({ children }: { children: ReactNode }) {
             cache: "no-store",
             signal: controller.signal,
         })
-            .then(async (response) => (response.ok ? response.json() : null))
+            .then(async (response) => {
+                if (!response.ok) return null;
+                const body = await response.text();
+                return body ? JSON.parse(body) : null;
+            })
             .then((value) => {
                 if (!controller.signal.aborted) setDay(value);
             })
@@ -160,14 +164,14 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
     );
     return (
-        <div className="min-h-dvh pb-[calc(5rem+env(safe-area-inset-bottom))] md:grid md:grid-cols-[13rem_minmax(0,1fr)] md:pb-0">
+        <div className="min-h-dvh pb-[calc(5rem+env(safe-area-inset-bottom))] md:grid app-shell md:grid-cols-[14rem_minmax(0,1fr)] md:pb-0">
             <a
                 href="#staff-content"
                 className="sr-only focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-[60] focus:bg-card focus:p-3"
             >
                 Đến nội dung chính
             </a>
-            <aside className="sticky top-0 hidden h-dvh flex-col border-r bg-card md:flex">
+            <aside className="app-sidebar sticky top-0 hidden h-dvh flex-col border-r bg-card md:flex">
                 {brand}
                 {nav()}
                 {account}
@@ -176,7 +180,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 ref={dialog}
                 id="staff-sidebar"
                 aria-label="Điều hướng nhà hàng"
-                className="m-0 h-dvh max-h-none w-72 max-w-[85vw] border-r bg-card p-0 text-foreground backdrop:bg-black/40"
+                className="app-sidebar m-0 h-dvh max-h-none w-72 max-w-[85vw] border-r bg-card p-0 text-foreground backdrop:bg-black/40"
                 onCancel={() => {
                     setSidebarOpen(false);
                     menuButton.current?.focus();
@@ -246,10 +250,12 @@ export function AppShell({ children }: { children: ReactNode }) {
                         href="/sales-day"
                         className="min-w-0 text-xs text-muted-foreground"
                     >
-                        <span className="hidden sm:inline">Ngày bán </span>
+                        <span className="hidden sm:inline">
+                            {day?.businessDate ? "Ngày bán " : ""}
+                        </span>
                         {day?.businessDate
                             ? displayDate(day.businessDate)
-                            : "Ngày bán"}
+                            : "Chưa mở ngày bán"}
                         {day?.status && (
                             <span className="ml-2 inline-block rounded bg-success-bg px-2 py-1 font-semibold text-success">
                                 {day.status === "DANG_BAN"
@@ -262,15 +268,18 @@ export function AppShell({ children }: { children: ReactNode }) {
                     </Link>
                     <Link
                         href="/profile"
-                        className="min-w-0 truncate text-sm font-semibold"
+                        className="account-link min-w-0 text-sm font-semibold"
                     >
-                        {user?.userName ?? "Tài khoản"}
+                        <span className="account-avatar" aria-hidden="true">
+                            {user?.userName.slice(0, 2).toUpperCase() ?? "OS"}
+                        </span>
+                        <span>{user?.userName ?? "Tài khoản"}</span>
                     </Link>
                 </header>
                 <main
                     id="staff-content"
                     tabIndex={-1}
-                    className="mx-auto w-full max-w-[1440px] p-3 sm:p-5 lg:p-6"
+                    className="app-content mx-auto w-full max-w-[1600px] p-3 sm:p-5 lg:p-6"
                 >
                     {canAccess(pathname, can) ? children : <Forbidden />}
                 </main>

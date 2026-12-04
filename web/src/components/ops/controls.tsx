@@ -17,7 +17,13 @@ export function StatusBadge({
     );
 }
 export function elapsedSeconds(since: string, now: number) {
-    const timestamp = Date.parse(since);
+    // SQL datetime2 values represent UTC but may arrive without an offset.
+    const utc =
+        /^\d{4}-\d{2}-\d{2}T/.test(since) &&
+        !/(?:Z|[+-]\d{2}:?\d{2})$/i.test(since)
+            ? since + "Z"
+            : since;
+    const timestamp = Date.parse(utc);
     return Number.isFinite(timestamp)
         ? Math.max(0, Math.floor((now - timestamp) / 1000))
         : null;

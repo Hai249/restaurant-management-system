@@ -25,6 +25,10 @@ export default function InventoryPage() {
 function InventoryWorkspace() {
     const { user } = useAuth();
     const { can } = usePermissions();
+    const canCatalog = can("inventory.catalog.manage");
+    const canEnter = can("inventory.counts.enter");
+    const canApprove = can("inventory.counts.approve");
+    const canCount = canEnter || canApprove;
     const canAdjust =
         user?.roles.includes("Manager") && can("inventory.adjustments.approve");
     const currentDay = useQuery({
@@ -37,16 +41,19 @@ function InventoryWorkspace() {
         !currentDay.isError && currentDay.data?.status === "DANG_BAN";
     const api = createInventoryApi();
     const client = useQueryClient();
-    const [tab, setTab] = useState<"catalog" | "counts" | "adjust">("catalog");
+    const [tab, setTab] = useState<"catalog" | "counts" | "adjust">(
+        canCatalog ? "catalog" : "counts",
+    );
     const catalog = useQuery({
         queryKey: ["inventory", "catalog"],
         queryFn: api.catalog,
+        enabled: canCatalog,
         retry: false,
     });
     const counts = useQuery({
         queryKey: ["inventory", "counts", day],
         queryFn: () => api.counts(day),
-        enabled: tab === "counts" && Boolean(day),
+        enabled: canCount && tab === "counts" && Boolean(day),
         retry: false,
     });
     const [message, setMessage] = useState("");
@@ -81,14 +88,14 @@ function InventoryWorkspace() {
     }
 
     return (
-        <section className="space-y-4">
+        <section className="inventory-workspace space-y-4">
             <header className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                     <h1 className="flex items-center gap-2 text-2xl font-semibold">
                         <Package size={22} /> Kho nguyên liệu
                     </h1>
                     <p className="text-sm text-muted-foreground">
-                        Dữ liệu Inventory API thật
+                        Theo dõi nguyên liệu và số đếm cuối ngày
                     </p>
                 </div>
                 <Button
@@ -106,18 +113,22 @@ function InventoryWorkspace() {
                 </Button>
             </header>
             <div className="flex flex-wrap gap-2 border-b">
-                <Button
-                    variant={tab === "catalog" ? "default" : "ghost"}
-                    onClick={() => setTab("catalog")}
-                >
-                    Nguyên liệu
-                </Button>
-                <Button
-                    variant={tab === "counts" ? "default" : "ghost"}
-                    onClick={() => setTab("counts")}
-                >
-                    Số đếm cuối ngày
-                </Button>
+                {canCatalog && (
+                    <Button
+                        variant={tab === "catalog" ? "default" : "ghost"}
+                        onClick={() => setTab("catalog")}
+                    >
+                        Nguyên liệu
+                    </Button>
+                )}
+                {canCount && (
+                    <Button
+                        variant={tab === "counts" ? "default" : "ghost"}
+                        onClick={() => setTab("counts")}
+                    >
+                        Số đếm cuối ngày
+                    </Button>
+                )}
                 {canAdjust && (
                     <Button
                         variant={tab === "adjust" ? "default" : "ghost"}
@@ -138,7 +149,7 @@ function InventoryWorkspace() {
                     {message}
                 </p>
             )}
-            {catalog.isError && (
+            {canCatalog && catalog.isError && (
                 <p role="alert" className="text-red-700">
                     {catalog.error.message}
                 </p>
@@ -196,6 +207,8 @@ function InventoryWorkspace() {
                             key={String(row.ingredientId)}
                             row={row}
                             busy={busy || !dayOpen}
+                            canEnter={canEnter}
+                            canApprove={canApprove}
                             onSave={(quantity, approve) =>
                                 void update(row, quantity, approve)
                             }
@@ -211,9 +224,13 @@ function CountRow({
     row,
     busy,
     onSave,
+    canEnter,
+    canApprove,
 }: {
     row: StockCount;
     busy: boolean;
+    canEnter: boolean;
+    canApprove: boolean;
     onSave: (quantity: number, approve: boolean) => void;
 }) {
     const [quantity, setQuantity] = useState(
@@ -239,11 +256,14 @@ function CountRow({
                         setQuantity(Number(event.target.value))
                     }
                 />
-                <Button disabled={busy} onClick={() => onSave(quantity, false)}>
+                <Button
+                    disabled={busy || !canEnter}
+                    onClick={() => onSave(quantity, false)}
+                >
                     Lưu nháp
                 </Button>
                 <Button
-                    disabled={busy || !row.version}
+                    disabled={busy || !canApprove || !row.version}
                     variant="outline"
                     onClick={() => onSave(quantity, true)}
                 >

@@ -59,6 +59,9 @@ test("two browsers see a transferred session, availability and portion changes w
                     "catalog.availability.manage",
                 ],
             });
+            await p.route(/\/api\/sales\/orders\/?\?/, (route) =>
+                route.fulfill({ json: { items: [], total: 0 } }),
+            );
             await p.route("**/api/seating/board", (route) =>
                 route.fulfill({
                     json: [

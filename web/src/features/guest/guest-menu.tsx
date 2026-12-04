@@ -12,6 +12,7 @@ import type { components } from "@/lib/api/generated";
 type PublicMenu = components["schemas"]["PublicMenu"];
 export function GuestMenu({ tableCode }: { tableCode: string }) {
     const [sending, setSending] = useState(false);
+    const [search, setSearch] = useState("");
     const [token, setToken] = useState<string | null>(null);
     const [menuToken, setMenuToken] = useState<string | null>(null);
     const [selected, setSelected] = useState<Record<string, string[]>>({});
@@ -78,8 +79,12 @@ export function GuestMenu({ tableCode }: { tableCode: string }) {
         ...(menu?.groups.map((g) => ({ key: g.id, label: g.name })) ?? []),
     ];
     const filteredDishes = menuItems.filter((dish) => {
-        if (activeCategory === "ALL") return true;
-        return dish.category === activeCategory;
+        return (
+            (activeCategory === "ALL" || dish.category === activeCategory) &&
+            dish.name
+                .toLocaleLowerCase("vi")
+                .includes(search.toLocaleLowerCase("vi"))
+        );
     });
 
     const cartItemsCount = Object.values(cart).reduce(
@@ -135,12 +140,12 @@ export function GuestMenu({ tableCode }: { tableCode: string }) {
     };
 
     return (
-        <main className="relative mx-auto min-h-dvh w-full max-w-7xl bg-slate-50 pb-[calc(7rem+env(safe-area-inset-bottom))] text-slate-800">
+        <main className="guest-workspace relative mx-auto min-h-dvh w-full max-w-7xl bg-slate-50 pb-[calc(7rem+env(safe-area-inset-bottom))] text-slate-800">
             <h1 className="sr-only">Thực đơn tại bàn {tableCode}</h1>
             {/* Top Banner: QR Table Identity */}
             <div className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200 px-4 py-3 flex items-center justify-between">
                 <div className="flex items-center gap-2.5">
-                    <div className="size-9 rounded-xl bg-red-700 text-white flex items-center justify-center font-black text-sm shadow-md shadow-red-200">
+                    <div className="size-9 rounded-xl bg-primary text-white flex items-center justify-center font-black text-sm shadow-md shadow-teal-100">
                         R
                     </div>
                     <div>
@@ -188,6 +193,19 @@ export function GuestMenu({ tableCode }: { tableCode: string }) {
                     </p>
                 )}
             </div>
+            <div className="guest-intro">
+                <p className="workspace-kicker">THỰC ĐƠN TẠI BÀN</p>
+                <h2>Hôm nay bạn muốn dùng gì?</h2>
+                <label className="guest-search">
+                    <span>Tìm món</span>
+                    <input
+                        type="search"
+                        placeholder="Tìm tên món hoặc đồ uống…"
+                        value={search}
+                        onChange={(event) => setSearch(event.target.value)}
+                    />
+                </label>
+            </div>
             {/* Category Pills */}
             <div className="sticky top-[61px] z-20 flex items-center gap-2 overflow-x-auto border-b bg-card px-4 py-2.5 [&>button]:min-h-11 [&>button]:shrink-0">
                 {categories.map((cat) => (
@@ -198,7 +216,7 @@ export function GuestMenu({ tableCode }: { tableCode: string }) {
                         className={cn(
                             "px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-colors",
                             activeCategory === cat.key
-                                ? "bg-red-700 text-white shadow-sm"
+                                ? "bg-primary text-white shadow-sm"
                                 : "bg-slate-100 text-slate-600 hover:bg-slate-200",
                         )}
                     >
@@ -218,18 +236,15 @@ export function GuestMenu({ tableCode }: { tableCode: string }) {
                         const cartItem = cart[dish.id];
 
                         return (
-                            <article
-                                key={dish.id}
-                                className="p-3 rounded-2xl border bg-white border-slate-200 flex items-center justify-between gap-3 shadow-xs"
-                            >
+                            <article key={dish.id} className="guest-dish">
                                 <MenuPhoto objectKey={dish.imageObjectKey} />
-                                <div className="min-w-0 flex-1 space-y-1">
+                                <div className="guest-dish-body min-w-0 flex-1 space-y-1">
                                     <div className="flex items-center gap-1.5">
                                         <h2 className="font-bold text-sm text-slate-900 leading-tight">
                                             {dish.name}
                                         </h2>
                                     </div>
-                                    <p className="text-xs font-semibold text-red-600">
+                                    <p className="guest-price">
                                         {dish.price.toLocaleString("vi-VN")} đ
                                     </p>
                                     {dish.optionGroups.map((g) => (
@@ -315,7 +330,7 @@ export function GuestMenu({ tableCode }: { tableCode: string }) {
                                                         },
                                                     }))
                                                 }
-                                                className="w-full text-xs px-2.5 py-1 bg-slate-50 border rounded-lg focus:outline-none focus:ring-1 focus:ring-red-500"
+                                                className="w-full text-xs px-2.5 py-1 bg-slate-50 border rounded-lg focus:outline-none focus:ring-1 focus:ring-teal-600"
                                             />
                                         </div>
                                     )}
@@ -324,7 +339,7 @@ export function GuestMenu({ tableCode }: { tableCode: string }) {
                                 {/* Add / Quantity Controls */}
                                 <div className="shrink-0">
                                     {cartItem ? (
-                                        <div className="flex items-center gap-2 bg-red-50 p-1 rounded-xl border border-red-200">
+                                        <div className="flex items-center gap-2 bg-teal-50 p-1 rounded-xl border border-teal-200">
                                             <button
                                                 onClick={() =>
                                                     handleRemoveFromCart(
@@ -334,11 +349,11 @@ export function GuestMenu({ tableCode }: { tableCode: string }) {
                                                 aria-label={
                                                     "Giảm số lượng " + dish.name
                                                 }
-                                                className="size-10 rounded-lg bg-white text-red-600 font-bold flex items-center justify-center shadow-xs hover:bg-red-100 transition-colors"
+                                                className="size-10 rounded-lg bg-white text-red-600 font-bold flex items-center justify-center shadow-xs hover:bg-teal-100 transition-colors"
                                             >
                                                 <Minus size={14} />
                                             </button>
-                                            <span className="w-5 text-center font-bold text-sm text-red-700">
+                                            <span className="w-5 text-center font-bold text-sm text-primary">
                                                 {cartItem.quantity}
                                             </span>
                                             <button
@@ -348,7 +363,7 @@ export function GuestMenu({ tableCode }: { tableCode: string }) {
                                                 aria-label={
                                                     "Tăng số lượng " + dish.name
                                                 }
-                                                className="size-10 rounded-lg bg-red-700 text-white font-bold flex items-center justify-center shadow-xs hover:bg-red-600 transition-colors"
+                                                className="size-10 rounded-lg bg-primary text-white font-bold flex items-center justify-center shadow-xs hover:bg-primary/90 transition-colors"
                                             >
                                                 <Plus size={14} />
                                             </button>
@@ -358,7 +373,7 @@ export function GuestMenu({ tableCode }: { tableCode: string }) {
                                             onClick={() =>
                                                 handleAddToCart(dish)
                                             }
-                                            className="flex items-center gap-1 bg-red-700 hover:bg-red-600 text-white text-xs font-bold px-3 py-2 rounded-xl shadow-sm transition-colors"
+                                            className="flex items-center gap-1 bg-primary hover:bg-primary/90 text-white text-xs font-bold px-3 py-2 rounded-xl shadow-sm transition-colors"
                                         >
                                             <Plus size={14} /> Chọn
                                         </button>

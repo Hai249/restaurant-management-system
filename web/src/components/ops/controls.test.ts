@@ -21,3 +21,9 @@ it("derives waiting time from timestamps, not accumulated ticks", () => {
     expect(elapsedSeconds(since, Date.parse(since) - 1000)).toBe(0);
     expect(elapsedSeconds("invalid", Date.now())).toBeNull();
 });
+
+it("interprets zone-less SQL timestamps as UTC and preserves explicit offsets", () => {
+    const now = Date.parse("2026-12-05T00:01:00Z");
+    expect(elapsedSeconds("2026-12-05T00:00:00", now)).toBe(60);
+    expect(elapsedSeconds("2026-12-05T07:00:00+07:00", now)).toBe(60);
+});

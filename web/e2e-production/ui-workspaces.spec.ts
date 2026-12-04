@@ -321,7 +321,7 @@ test("staff opens the table order, keeps draft across tabs and serves only its p
     ).toHaveCount(1);
 });
 
-test("kitchen grid auto-selects ready tickets and never offers delivery", async ({
+test("kitchen board shows all desktop stages, stacks tickets, and never offers delivery", async ({
     page,
 }) => {
     await mockIdentity(page, { permissions: ["fulfillment.kitchen.process"] });
@@ -347,10 +347,19 @@ test("kitchen grid auto-selects ready tickets and never offers delivery", async 
         .evaluateAll((nodes) =>
             nodes.map((node) => node.getBoundingClientRect().toJSON()),
         );
-    expect(boxes[1].x).toBeGreaterThan(boxes[0].x);
+    expect(boxes[1].x).toBe(boxes[0].x);
+    expect(boxes[1].y).toBeGreaterThan(boxes[0].y);
+    await expect(
+        page.getByRole("region", { name: "Mới", exact: true }),
+    ).toBeVisible();
+    await expect(
+        page.getByRole("region", { name: "Đang làm", exact: true }),
+    ).toBeVisible();
     await page.getByRole("button", { name: "Mới 0", exact: true }).click();
     await expect(
-        page.getByText("Chưa có món trong trạng thái này."),
+        page
+            .getByRole("region", { name: "Mới", exact: true })
+            .getByText("Chưa có món trong trạng thái này."),
     ).toBeVisible();
     await page
         .getByRole("button", { name: "Tải lại hàng đợi", exact: true })
@@ -447,7 +456,9 @@ test("manager overview handles checklist errors without inventing zeros", async 
     await page.getByRole("button", { name: "Thử lại", exact: true }).click();
     await expect(page.locator("dd").first()).toHaveText("5");
     await expect(
-        page.getByRole("link", { name: "Xem đơn", exact: true }),
+        page
+            .getByRole("region", { name: "Công việc ngày bán" })
+            .getByRole("link", { name: "Xem đơn", exact: true }),
     ).toHaveAttribute("href", "/orders");
 });
 
@@ -608,7 +619,9 @@ test("offline kitchen reads the server snapshot and disables writes until reconn
         "Mất kết nối",
     );
     await expect(
-        page.getByText("Chưa có món trong trạng thái này."),
+        page
+            .getByRole("region", { name: "Mới", exact: true })
+            .getByText("Chưa có món trong trạng thái này."),
     ).toHaveCount(0);
 });
 
