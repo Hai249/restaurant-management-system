@@ -82,6 +82,9 @@ test("two browsers see a transferred session, availability and portion changes w
                     ],
                 }),
             );
+            await p.route("**/api/sales/orders/**", (route) =>
+                route.fulfill({ json: { items: [], total: 0 } }),
+            );
             await p.route("**/api/seating/sessions/42/transfer", (route) => {
                 expect(route.request().postDataJSON()).toEqual({
                     toTableId: "2",

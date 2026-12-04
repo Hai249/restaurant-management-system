@@ -1,6 +1,109 @@
 import { expect, test, type Page } from "@playwright/test";
 import { mockIdentity } from "./helpers/identity";
 
+test.describe("backend timestamp and day status contracts", () => {
+    test.use({ timezoneId: "Asia/Ho_Chi_Minh" });
+
+    test("SQL UTC timestamps do not add seven hours to kitchen waits", async ({
+        page,
+    }) => {
+        await mockIdentity(page, {
+            permissions: ["fulfillment.kitchen.process"],
+        });
+        await readFixtures(page);
+        await page.route("**/hubs/operations/negotiate**", (route) =>
+            route.fulfill({ status: 503, json: {} }),
+        );
+        await page.route("**/api/fulfillment/snapshot**", (route) =>
+            route.fulfill({
+                json: {
+                    tickets: [
+                        {
+                            ...tickets[0],
+                            status: "MOI",
+                            createdAt: new Date(Date.now() - 30000)
+                                .toISOString()
+                                .replace(/Z$/, ""),
+                        },
+                    ],
+                    tombstones: [],
+                },
+            }),
+        );
+        await page.goto("/kitchen");
+        await expect(page.getByLabel("Thời gian chờ")).toHaveText(
+            /^0 phút \d+ giây$/,
+        );
+    });
+
+    test("shell follows begin-close, cancel and finalize without navigation", async ({
+        page,
+    }) => {
+        await mockIdentity(page, { permissions: ["salesday.manage"] });
+        let current: typeof day | null = { ...day };
+        await page.route("**/api/salesday/current", (route) =>
+            route.fulfill({ json: current }),
+        );
+        await page.route("**/api/salesday/day/close-checklist", (route) =>
+            route.fulfill({
+                json: { dayId: "day", status: current?.status, blockers: [] },
+            }),
+        );
+        await page.route("**/api/salesday/day/begin-close", (route) => {
+            current = { ...day, status: "CHO_CHOT" };
+            return route.fulfill({
+                json: { dayId: "day", status: current.status, blockers: [] },
+            });
+        });
+        await page.route("**/api/salesday/day/cancel-close", (route) => {
+            current = { ...day };
+            return route.fulfill({
+                json: { dayId: "day", status: current.status, blockers: [] },
+            });
+        });
+        await page.route("**/api/salesday/day/settlement-preview", (route) =>
+            route.fulfill({
+                json: { expectedCash: 0, netRevenue: 0, cost: 0, blockers: [] },
+            }),
+        );
+        await page.route("**/api/salesday/day/finalize", (route) => {
+            current = null;
+            return route.fulfill({
+                json: {
+                    dayId: "day",
+                    businessDate: day.businessDate,
+                    snapshotVersion: 1,
+                    netRevenue: 0,
+                },
+            });
+        });
+        await page.goto("/sales-day");
+        const status = page
+            .locator("header")
+            .getByRole("link", { name: /Ngày bán|Chưa mở ngày bán/ });
+        await expect(status).toContainText("Đang bán");
+        await page
+            .getByRole("button", { name: "Yêu cầu chốt", exact: true })
+            .click();
+        await expect(status).toContainText("Chờ chốt");
+        await page
+            .getByRole("button", { name: "Hủy yêu cầu chốt", exact: true })
+            .click();
+        await expect(status).toContainText("Đang bán");
+        await page
+            .getByRole("button", { name: "Yêu cầu chốt", exact: true })
+            .click();
+        await page.getByLabel("Tiền mặt kiểm đếm", { exact: true }).fill("0");
+        await page
+            .getByRole("button", { name: "Xác nhận chốt", exact: true })
+            .click();
+        await expect(
+            page.getByText("Đã chốt ngày bán", { exact: true }),
+        ).toBeVisible();
+        await expect(status).toHaveText("Chưa mở ngày bán");
+    });
+});
+
 const day = {
     id: "day",
     businessDate: "2026-12-04",

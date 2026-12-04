@@ -25,6 +25,7 @@ import { Forbidden } from "@/components/forbidden";
 import { canAccess } from "@/lib/auth/route-permissions";
 import { authFetch } from "@/lib/auth/auth-client";
 import { displayDate } from "@/lib/vietnam-date";
+import { SALES_DAY_CHANGED, type BusinessDay } from "@/features/sales-day/api";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -50,6 +51,11 @@ export function AppShell({ children }: { children: ReactNode }) {
     } | null>(null);
     useEffect(() => {
         const controller = new AbortController();
+        const updateDay = (event: Event) => {
+            controller.abort();
+            setDay((event as CustomEvent<BusinessDay | null>).detail);
+        };
+        window.addEventListener(SALES_DAY_CHANGED, updateDay);
         void authFetch("/api/salesday/current", {
             cache: "no-store",
             signal: controller.signal,
@@ -59,7 +65,10 @@ export function AppShell({ children }: { children: ReactNode }) {
                 if (!controller.signal.aborted) setDay(value);
             })
             .catch(() => {});
-        return () => controller.abort();
+        return () => {
+            controller.abort();
+            window.removeEventListener(SALES_DAY_CHANGED, updateDay);
+        };
     }, [pathname]);
     function closeMenu() {
         dialog.current?.close();
@@ -246,10 +255,16 @@ export function AppShell({ children }: { children: ReactNode }) {
                         href="/sales-day"
                         className="min-w-0 text-xs text-muted-foreground"
                     >
-                        <span className="hidden sm:inline">Ngày bán </span>
-                        {day?.businessDate
-                            ? displayDate(day.businessDate)
-                            : "Ngày bán"}
+                        {day?.businessDate ? (
+                            <>
+                                <span className="hidden sm:inline">
+                                    Ngày bán{" "}
+                                </span>
+                                {displayDate(day.businessDate)}
+                            </>
+                        ) : (
+                            "Chưa mở ngày bán"
+                        )}
                         {day?.status && (
                             <span className="ml-2 inline-block rounded bg-success-bg px-2 py-1 font-semibold text-success">
                                 {day.status === "DANG_BAN"
