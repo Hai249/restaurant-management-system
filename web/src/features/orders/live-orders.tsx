@@ -13,11 +13,8 @@ import { BillingLive } from "@/features/billing/billing-live";
 import { KitchenLive } from "@/features/kitchen/kitchen-live";
 import { LiveQueryScope } from "@/lib/realtime/live-query";
 import { LivePortions } from "./live-portions";
-import { MenuPhoto } from "@/features/catalog/menu-photo";
-import {
-    useAvailability,
-    unavailableItem,
-} from "@/features/catalog/availability";
+import { useAvailability } from "@/features/catalog/availability";
+import { OrderComposer } from "./order-composer";
 import { salesRequest, type LiveOrder } from "./live-api";
 
 type SessionTable = {
@@ -135,20 +132,11 @@ function OrdersWorkspace() {
         (selected !== null || sessionId !== null ? "" : undefined);
     const [destination, setDestination] = useState("takeaway");
     const [customer, setCustomer] = useState("");
-    const [itemId, setItem] = useState("");
-    const [variantId, setVariant] = useState("");
-    const [options, setOptions] = useState<string[]>([]);
-    const [quantity, setQuantity] = useState(1);
-    const [note, setNote] = useState("");
     const [reason, setReason] = useState("");
     const [busy, setBusy] = useState(false);
     const [message, setMessage] = useState("");
     const [error, setError] = useState("");
     const attempt = useRef<{ fingerprint: string; key: string } | null>(null);
-    const item = menu.data?.items.find((value) => value.id === itemId);
-    const variant =
-        item?.variants.find((value) => value.id === variantId) ??
-        item?.variants.find((value) => value.active);
     const permissionKey = [
         "fulfillment.portions.serve",
         "fulfillment.kitchen.process",
@@ -165,19 +153,21 @@ function OrdersWorkspace() {
             ?.flatMap((area) => area.tables)
             .filter((table) => table.session) ?? [];
     async function update(action: () => Promise<unknown>, success: string) {
-        if (busy) return;
+        if (busy) return false;
         setBusy(true);
         setError("");
         setMessage("");
         try {
             await action();
             setMessage(success);
+            return true;
         } catch (cause) {
             setError(
                 cause instanceof Error
                     ? cause.message
                     : "Không thể xử lý yêu cầu.",
             );
+            return false;
         } finally {
             await queryClient.invalidateQueries({ queryKey: ["live-orders"] });
             setBusy(false);
@@ -256,46 +246,6 @@ function OrdersWorkspace() {
                     </Link>
                 </p>
             )}
-            <section
-                hidden={tab !== "order"}
-                aria-label="Thực đơn hôm nay"
-                className="border-b pb-4"
-            >
-                <h2 className="mb-3 text-lg font-semibold">Thực đơn hôm nay</h2>
-                <div className="flex flex-wrap gap-3">
-                    {menu.data?.items
-                        .filter((value) => value.active)
-                        .map((value) => {
-                            const sold = availability.data
-                                ? unavailableItem(
-                                      availability.data,
-                                      menu.data!,
-                                      value,
-                                  )
-                                : false;
-                            return (
-                                <button
-                                    key={value.id}
-                                    disabled={sold}
-                                    className="w-36 rounded border p-2 text-left disabled:opacity-50"
-                                    onClick={() => {
-                                        setItem(value.id);
-                                        setVariant("");
-                                        setOptions([]);
-                                    }}
-                                >
-                                    <MenuPhoto
-                                        objectKey={value.imageObjectKey}
-                                    />
-                                    <span>
-                                        {value.name}
-                                        {sold ? " · Hết món" : ""}
-                                    </span>
-                                </button>
-                            );
-                        })}
-                </div>
-            </section>
             <div className="grid gap-5 lg:grid-cols-[15rem_minmax(0,1fr)]">
                 <section className="min-w-0 space-y-4 lg:border-r lg:pr-4">
                     <h2 className="text-lg font-semibold">Đơn đang mở</h2>
@@ -311,6 +261,7 @@ function OrdersWorkspace() {
                                         Number(order?.id) === Number(row.id)
                                     }
                                     className={`w-full rounded-md border bg-card p-3 text-left ${Number(order?.id) === Number(row.id) ? "border-primary bg-primary/10" : ""}`}
+                                    disabled={busy}
                                     onClick={() => select(Number(row.id))}
                                 >
                                     <strong>{row.code}</strong>
@@ -459,213 +410,60 @@ function OrdersWorkspace() {
                                         </Link>
                                     )}
                                 </nav>
-                                <form
-                                    hidden={tab !== "order"}
-                                    className="grid gap-3 sm:grid-cols-2"
-                                    onSubmit={(event) => {
-                                        event.preventDefault();
-                                        if (!item || !variant) return;
-                                        const body = {
-                                            source: "NHAN_VIEN",
-                                            lines: Array.from(
-                                                { length: quantity },
-                                                () => ({
-                                                    menuItemId: item.id,
-                                                    variantId: variant.id,
-                                                    optionIds: options,
-                                                    note: note.trim() || null,
-                                                }),
-                                            ),
-                                        };
-                                        const fingerprint = JSON.stringify([
-                                            order.id,
-                                            body,
-                                        ]);
-                                        if (
-                                            attempt.current?.fingerprint !==
-                                            fingerprint
-                                        )
-                                            attempt.current = {
-                                                fingerprint,
-                                                key: createRequestKey(),
-                                            };
-                                        void update(async () => {
-                                            await salesRequest(
-                                                `/api/sales/orders/${order.id}/batches`,
-                                                body,
-                                                attempt.current!.key,
-                                            );
-                                            attempt.current = null;
-                                            setNote("");
-                                        }, "Đợt món đã gửi lên máy chủ, đang chờ xác nhận.");
-                                    }}
-                                >
-                                    <label>
-                                        Món
-                                        <select
-                                            required
-                                            aria-label="Món"
-                                            className="mt-1 min-h-11 w-full rounded border p-2"
-                                            value={itemId}
-                                            onChange={(event) => {
-                                                setItem(event.target.value);
-                                                setVariant("");
-                                                setOptions([]);
-                                            }}
-                                        >
-                                            <option value="">Chọn món</option>
-                                            {menu.data?.items
-                                                .filter((value) => value.active)
-                                                .map((value) => (
-                                                    <option
-                                                        key={value.id}
-                                                        value={value.id}
-                                                    >
-                                                        {value.name}
-                                                    </option>
-                                                ))}
-                                        </select>
-                                    </label>
-                                    <label>
-                                        Size / biến thể
-                                        <select
-                                            aria-label="Size / biến thể"
-                                            className="mt-1 min-h-11 w-full rounded border p-2"
-                                            value={variant?.id ?? ""}
-                                            onChange={(event) =>
-                                                setVariant(event.target.value)
-                                            }
-                                        >
-                                            {item?.variants
-                                                .filter((value) => value.active)
-                                                .map((value) => (
-                                                    <option
-                                                        key={value.id}
-                                                        value={value.id}
-                                                    >
-                                                        {value.name} ·{" "}
-                                                        {formatPrice(
-                                                            value.price,
-                                                        )}
-                                                    </option>
-                                                ))}
-                                        </select>
-                                    </label>
-                                    {item?.optionGroups.map((assignment) => {
-                                        const group =
-                                            menu.data?.optionGroups.find(
-                                                (value) =>
-                                                    value.id ===
-                                                    assignment.optionGroupId,
-                                            );
-                                        return (
-                                            group && (
-                                                <fieldset
-                                                    key={group.id}
-                                                    className="rounded border p-2"
-                                                >
-                                                    <legend>
-                                                        {group.name} (
-                                                        {
-                                                            assignment.minSelections
-                                                        }
-                                                        –
-                                                        {
-                                                            assignment.maxSelections
-                                                        }
-                                                        )
-                                                    </legend>
-                                                    {group.options
-                                                        .filter(
-                                                            (value) =>
-                                                                value.active,
-                                                        )
-                                                        .map((option) => (
-                                                            <label
-                                                                key={option.id}
-                                                                className="mr-3 inline-flex items-center gap-2"
-                                                            >
-                                                                <input
-                                                                    type="checkbox"
-                                                                    checked={options.includes(
-                                                                        option.id,
-                                                                    )}
-                                                                    onChange={(
-                                                                        event,
-                                                                    ) =>
-                                                                        setOptions(
-                                                                            (
-                                                                                current,
-                                                                            ) =>
-                                                                                event
-                                                                                    .target
-                                                                                    .checked
-                                                                                    ? [
-                                                                                          ...current,
-                                                                                          option.id,
-                                                                                      ]
-                                                                                    : current.filter(
-                                                                                          (
-                                                                                              id,
-                                                                                          ) =>
-                                                                                              id !==
-                                                                                              option.id,
-                                                                                      ),
-                                                                        )
-                                                                    }
-                                                                />
-                                                                {option.name} +
-                                                                {formatPrice(
-                                                                    option.extraPrice,
-                                                                )}
-                                                            </label>
-                                                        ))}
-                                                </fieldset>
-                                            )
-                                        );
-                                    })}
-                                    <label>
-                                        Số phần
-                                        <input
-                                            aria-label="Số phần"
-                                            type="number"
-                                            min={1}
-                                            max={20}
-                                            required
-                                            className="mt-1 min-h-11 w-full rounded border p-2"
-                                            value={quantity}
-                                            onChange={(event) =>
-                                                setQuantity(
-                                                    Number(event.target.value),
-                                                )
-                                            }
-                                        />
-                                    </label>
-                                    <label>
-                                        Ghi chú
-                                        <input
-                                            aria-label="Ghi chú"
-                                            className="mt-1 min-h-11 w-full rounded border p-2"
-                                            value={note}
-                                            onChange={(event) =>
-                                                setNote(event.target.value)
-                                            }
-                                            maxLength={500}
-                                        />
-                                    </label>
-                                    <Button
+                                <div hidden={tab !== "order"}>
+                                    <OrderComposer
+                                        orderId={Number(order.id)}
+                                        menu={menu.data}
+                                        availability={availability.data}
                                         disabled={
                                             busy ||
-                                            !item ||
-                                            !variant ||
-                                            !Number.isInteger(quantity) ||
-                                            quantity < 1 ||
-                                            quantity > 20
+                                            day.data?.status !== "DANG_BAN"
                                         }
-                                    >
-                                        Gửi đợt món
-                                    </Button>
-                                </form>
+                                        onSend={async (lines) => {
+                                            const body = {
+                                                source: "NHAN_VIEN",
+                                                lines: lines.flatMap((line) =>
+                                                    Array.from(
+                                                        {
+                                                            length: line.quantity,
+                                                        },
+                                                        () => ({
+                                                            menuItemId:
+                                                                line.itemId,
+                                                            variantId:
+                                                                line.variantId,
+                                                            optionIds:
+                                                                line.options,
+                                                            note:
+                                                                line.note?.trim() ||
+                                                                null,
+                                                        }),
+                                                    ),
+                                                ),
+                                            };
+                                            const fingerprint = JSON.stringify([
+                                                order.id,
+                                                body,
+                                            ]);
+                                            if (
+                                                attempt.current?.fingerprint !==
+                                                fingerprint
+                                            )
+                                                attempt.current = {
+                                                    fingerprint,
+                                                    key: createRequestKey(),
+                                                };
+                                            return update(async () => {
+                                                await salesRequest(
+                                                    `/api/sales/orders/${order.id}/batches`,
+                                                    body,
+                                                    attempt.current!.key,
+                                                );
+                                                attempt.current = null;
+                                            }, `Đợt món của ${order.code} đã gửi, đang chờ xác nhận.`);
+                                        }}
+                                    />
+                                </div>
                                 <label
                                     hidden={tab !== "confirm"}
                                     className="block"
@@ -806,23 +604,30 @@ function OrdersWorkspace() {
                                         key={order.id}
                                         orderId={Number(order.id)}
                                         businessDayId={day.data?.id}
-                                    />
+                                    >
+                                        <Button
+                                            variant="outline"
+                                            disabled={
+                                                busy ||
+                                                day.data?.status !== "DANG_BAN"
+                                            }
+                                            onClick={() =>
+                                                void update(async () => {
+                                                    await salesRequest(
+                                                        `/api/billing/orders/${order.id}/close`,
+                                                        {
+                                                            businessDayId:
+                                                                day.data!.id,
+                                                        },
+                                                    );
+                                                    select(null);
+                                                }, "Đã đóng đơn. Với ăn tại bàn, kết thúc phiên ở Sơ đồ bàn khi khách rời đi.")
+                                            }
+                                        >
+                                            Đóng đơn đã xử lý xong
+                                        </Button>
+                                    </BillingLive>
                                 )}
-                                <Button
-                                    variant="outline"
-                                    disabled={busy || !day.data}
-                                    onClick={() =>
-                                        void update(async () => {
-                                            await salesRequest(
-                                                `/api/billing/orders/${order.id}/close`,
-                                                { businessDayId: day.data!.id },
-                                            );
-                                            select(null);
-                                        }, "Đã đóng đơn. Với ăn tại bàn, kết thúc phiên ở Sơ đồ bàn khi khách rời đi.")
-                                    }
-                                >
-                                    Đóng đơn đã xử lý xong
-                                </Button>
                             </div>
                         </>
                     ) : (

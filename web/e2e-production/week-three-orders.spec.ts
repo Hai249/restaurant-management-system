@@ -179,6 +179,9 @@ test("staff sends real Sales-shaped commands and reloads server-owned batches", 
     await page.getByLabel("Món", { exact: true }).selectOption("i");
     await page.getByRole("checkbox", { name: /Trân châu/ }).check();
     await page
+        .getByRole("button", { name: "Thêm vào đợt", exact: true })
+        .click();
+    await page
         .getByRole("button", { name: "Gửi đợt món", exact: true })
         .click();
     await expect(

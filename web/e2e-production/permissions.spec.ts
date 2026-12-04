@@ -72,7 +72,7 @@ test("granted menu/report permissions allow routes; revocation hides menu and bl
     await page.locator('a[href="/menu"]').first().click();
     await expect(page).toHaveURL(/\/menu$/);
     await expect(
-        page.getByRole("heading", { name: "QL món ăn" }),
+        page.getByRole("heading", { name: "Trạng thái món", exact: true }),
     ).toBeVisible();
     await expect(
         page.getByRole("heading", { name: "Bạn không có quyền truy cập" }),

@@ -120,11 +120,13 @@ export function QuantityStepper({
     onChange,
     min = 1,
     max = 99,
+    disabled = false,
 }: {
     value: number;
     onChange: (value: number) => void;
     min?: number;
     max?: number;
+    disabled?: boolean;
 }) {
     return (
         <div className={styles.stepper}>
@@ -134,13 +136,14 @@ export function QuantityStepper({
                 variant="outline"
                 aria-label="Giảm số lượng"
                 title="Giảm số lượng"
-                disabled={value <= min}
+                disabled={disabled || value <= min}
                 onClick={() => onChange(Math.max(min, value - 1))}
             >
                 <Minus size={16} />
             </Button>
             <input
                 aria-label="Số lượng"
+                disabled={disabled}
                 type="number"
                 min={min}
                 max={max}
@@ -158,7 +161,7 @@ export function QuantityStepper({
                 variant="outline"
                 aria-label="Tăng số lượng"
                 title="Tăng số lượng"
-                disabled={value >= max}
+                disabled={disabled || value >= max}
                 onClick={() => onChange(Math.min(max, value + 1))}
             >
                 <Plus size={16} />

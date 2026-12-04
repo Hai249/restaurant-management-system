@@ -59,6 +59,9 @@ test("two browsers see a transferred session, availability and portion changes w
                     "catalog.availability.manage",
                 ],
             });
+            await p.route("**/api/salesday/current", (route) =>
+                route.fulfill({ json: { id: "day", status: "DANG_BAN" } }),
+            );
             await p.route("**/api/seating/board", (route) =>
                 route.fulfill({
                     json: [
@@ -83,7 +86,22 @@ test("two browsers see a transferred session, availability and portion changes w
                 }),
             );
             await p.route("**/api/sales/orders/**", (route) =>
-                route.fulfill({ json: { items: [], total: 0 } }),
+                route.fulfill({
+                    json: {
+                        items: [
+                            {
+                                id: 7,
+                                code: "DH07",
+                                type: "TAI_BAN",
+                                sessionId: 42,
+                                businessDayId: "day",
+                                tableLabel: "Bàn 2",
+                                batches: [],
+                            },
+                        ],
+                        total: 1,
+                    },
+                }),
             );
             await p.route("**/api/seating/sessions/42/transfer", (route) => {
                 expect(route.request().postDataJSON()).toEqual({
@@ -172,10 +190,12 @@ test("two browsers see a transferred session, availability and portion changes w
                 }),
             );
         });
-        await Promise.all([page.goto("/menu"), other.goto("/orders")]);
+        await Promise.all([
+            page.goto("/menu"),
+            other.goto("/orders?orderId=7"),
+        ]);
         const dish = other.getByRole("button", {
-            name: "Trà đào",
-            exact: true,
+            name: /Trà đào.*Bar/,
         });
         await expect(dish).toBeEnabled();
         const saleSwitch = page.getByRole("switch", { name: "Bán Trà đào" });

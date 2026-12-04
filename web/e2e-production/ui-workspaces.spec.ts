@@ -251,6 +251,7 @@ for (const [label, permissions, path] of [
     ["staff", ["seating.sessions.manage", "sales.orders.manage"], "/tables"],
     ["kitchen", ["fulfillment.kitchen.process"], "/kitchen"],
     ["bar", ["fulfillment.bar.process"], "/kitchen"],
+    ["admin", ["identity.accounts.manage", "identity.roles.manage"], "/staff"],
 ] as const) {
     test(`login routes ${label} from API permissions and supports password visibility`, async ({
         page,
@@ -750,6 +751,8 @@ test("cash collection keeps input across tabs and retries the same payment key",
                 obligation: 50000,
                 netCollected: paid ? 50000 : 0,
                 due: paid ? 0 : 50000,
+                reserved: 0,
+                available: paid ? 0 : 50000,
                 payments: [],
             },
         }),
@@ -788,7 +791,43 @@ test("cash collection keeps input across tabs and retries the same payment key",
     expect(keys).toHaveLength(2);
     expect(keys[0]).toMatch(/^[a-f\d-]{36}$/i);
     expect(keys[1]).toBe(keys[0]);
+    await expect(
+        page.getByRole("button", { name: "Ghi nhận khoản thu", exact: true }),
+    ).toHaveCount(0);
     expect(
         await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBeLessThanOrEqual(390);
+});
+
+test("order drafts stay with their order and retain every line after a failed send", async ({
+    page,
+}) => {
+    await mockIdentity(page, { permissions: ["sales.orders.manage"] });
+    await readFixtures(page);
+    let sends = 0;
+    await page.route("**/api/sales/orders/1/batches", (route) => {
+        sends++;
+        expect(route.request().postDataJSON().lines).toHaveLength(2);
+        return route.fulfill({ status: 503, json: {} });
+    });
+    await page.goto("/orders?orderId=1");
+    const draft = page.getByRole("region", { name: "Đợt món đang soạn" });
+    await page.getByLabel("Món", { exact: true }).selectOption("i");
+    await page
+        .getByRole("button", { name: "Thêm vào đợt", exact: true })
+        .click();
+    await page
+        .getByRole("button", { name: "Thêm vào đợt", exact: true })
+        .click();
+    await expect(draft.getByRole("listitem")).toHaveCount(2);
+    await page.getByRole("button", { name: /DH-0002.*Bàn 2/ }).click();
+    await expect(draft.getByRole("listitem")).toHaveCount(0);
+    await page.getByRole("button", { name: /DH-0001.*Bàn 1/ }).click();
+    await expect(draft.getByRole("listitem")).toHaveCount(2);
+    await page
+        .getByRole("button", { name: "Gửi đợt món", exact: true })
+        .click();
+    await expect(page.getByRole("alert").first()).toBeVisible();
+    await expect(draft.getByRole("listitem")).toHaveCount(2);
+    expect(sends).toBe(1);
 });

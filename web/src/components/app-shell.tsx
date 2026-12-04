@@ -16,6 +16,7 @@ import {
     Package,
     ReceiptText,
     UtensilsCrossed,
+    UsersRound,
     X,
     type LucideIcon,
 } from "lucide-react";
@@ -98,6 +99,9 @@ export function AppShell({ children }: { children: ReactNode }) {
         ...(canAccess("/reports", can)
             ? [{ label: "Báo cáo", href: "/reports", icon: BarChart2 }]
             : []),
+        ...(canAccess("/staff", can)
+            ? [{ label: "Tài khoản", href: "/staff", icon: UsersRound }]
+            : []),
         ...visible.filter((tab) => tab.href === "/more"),
     ];
     const mobileTabs =
@@ -108,7 +112,9 @@ export function AppShell({ children }: { children: ReactNode }) {
                       (tab) => tab.href === "/menu" || tab.href === "/more",
                   ),
               ]
-            : visible;
+            : can("identity.accounts.manage") && !canAccess("/orders", can)
+              ? [tabs.find((tab) => tab.href === "/staff")!, ...visible]
+              : visible;
     const nav = (mobile = false) => (
         <nav
             aria-label={mobile ? "Menu di động" : "Điều hướng chính"}

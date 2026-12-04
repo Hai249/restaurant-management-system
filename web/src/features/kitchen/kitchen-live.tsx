@@ -476,15 +476,22 @@ export function KitchenLive({
                                         return (
                                             <li
                                                 key={String(ticket.id)}
-                                                className="min-w-0 space-y-3 break-words rounded-md border bg-card p-4"
+                                                className={cn(
+                                                    "min-w-0 space-y-3 break-words rounded-md border border-t-4 bg-card p-4",
+                                                    status === "MOI"
+                                                        ? "border-t-amber-500"
+                                                        : status === "DANG_LAM"
+                                                          ? "border-t-blue-500"
+                                                          : "border-t-emerald-600",
+                                                )}
                                             >
-                                                <strong>
+                                                <strong className="block text-sm text-muted-foreground">
                                                     Phiếu #{ticket.id} ·{" "}
                                                     {ticket.station === "BEP"
                                                         ? "Bếp"
                                                         : "Bar"}
                                                 </strong>
-                                                <p className="font-semibold">
+                                                <p className="text-lg font-semibold">
                                                     {ticket.dishName ??
                                                         `Phần món #${ticket.portionId}`}
                                                 </p>
@@ -495,41 +502,51 @@ export function KitchenLive({
                                                     )}
                                                 </p>
                                                 {ticket.note && (
-                                                    <p>
+                                                    <p className="border-l-2 border-amber-500 bg-amber-50 p-2 text-sm">
                                                         Ghi chú: {ticket.note}
                                                     </p>
                                                 )}
-                                                <p>{ticket.orderCode}</p>
-                                                <WaitingTimer
-                                                    since={ticket.createdAt}
-                                                />
-                                                {action && (
-                                                    <Button
-                                                        disabled={
-                                                            busy !== null ||
-                                                            connection !==
-                                                                "live"
-                                                        }
-                                                        onClick={() =>
-                                                            void transition(
-                                                                ticket,
-                                                            )
-                                                        }
-                                                    >
-                                                        {busy ===
-                                                        Number(ticket.id) ? (
-                                                            "Đang cập nhật…"
-                                                        ) : (
-                                                            <>
-                                                                <Check
-                                                                    aria-hidden="true"
-                                                                    size={16}
-                                                                />
-                                                                {action.label}
-                                                            </>
-                                                        )}
-                                                    </Button>
-                                                )}
+                                                <p className="text-sm font-medium">
+                                                    {ticket.orderCode}
+                                                </p>
+                                                <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-3">
+                                                    <WaitingTimer
+                                                        since={ticket.createdAt}
+                                                    />
+                                                    {action && (
+                                                        <Button
+                                                            disabled={
+                                                                busy !== null ||
+                                                                connection !==
+                                                                    "live"
+                                                            }
+                                                            onClick={() =>
+                                                                void transition(
+                                                                    ticket,
+                                                                )
+                                                            }
+                                                        >
+                                                            {busy ===
+                                                            Number(
+                                                                ticket.id,
+                                                            ) ? (
+                                                                "Đang cập nhật…"
+                                                            ) : (
+                                                                <>
+                                                                    <Check
+                                                                        aria-hidden="true"
+                                                                        size={
+                                                                            16
+                                                                        }
+                                                                    />
+                                                                    {
+                                                                        action.label
+                                                                    }
+                                                                </>
+                                                            )}
+                                                        </Button>
+                                                    )}
+                                                </div>
                                             </li>
                                         );
                                     })}
