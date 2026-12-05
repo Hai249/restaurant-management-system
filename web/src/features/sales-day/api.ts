@@ -3,6 +3,8 @@ import type { components } from "@/lib/api/generated";
 type Schema = components["schemas"];
 type DayContract = Schema["BusinessDayResponse"];
 
+export const SALES_DAY_CHANGED = "restaurant:salesday-changed";
+
 export type BusinessDay = Omit<DayContract, "openingCash" | "status"> & {
     openingCash: number;
     status: "DANG_BAN" | "CHO_CHOT" | "DA_CHOT";

@@ -1,6 +1,109 @@
 import { expect, test, type Page } from "@playwright/test";
 import { mockIdentity } from "./helpers/identity";
 
+test.describe("backend timestamp and day status contracts", () => {
+    test.use({ timezoneId: "Asia/Ho_Chi_Minh" });
+
+    test("SQL UTC timestamps do not add seven hours to kitchen waits", async ({
+        page,
+    }) => {
+        await mockIdentity(page, {
+            permissions: ["fulfillment.kitchen.process"],
+        });
+        await readFixtures(page);
+        await page.route("**/hubs/operations/negotiate**", (route) =>
+            route.fulfill({ status: 503, json: {} }),
+        );
+        await page.route("**/api/fulfillment/snapshot**", (route) =>
+            route.fulfill({
+                json: {
+                    tickets: [
+                        {
+                            ...tickets[0],
+                            status: "MOI",
+                            createdAt: new Date(Date.now() - 30000)
+                                .toISOString()
+                                .replace(/Z$/, ""),
+                        },
+                    ],
+                    tombstones: [],
+                },
+            }),
+        );
+        await page.goto("/kitchen");
+        await expect(page.getByLabel("Thời gian chờ")).toHaveText(
+            /^0 phút \d+ giây$/,
+        );
+    });
+
+    test("shell follows begin-close, cancel and finalize without navigation", async ({
+        page,
+    }) => {
+        await mockIdentity(page, { permissions: ["salesday.manage"] });
+        let current: typeof day | null = { ...day };
+        await page.route("**/api/salesday/current", (route) =>
+            route.fulfill({ json: current }),
+        );
+        await page.route("**/api/salesday/day/close-checklist", (route) =>
+            route.fulfill({
+                json: { dayId: "day", status: current?.status, blockers: [] },
+            }),
+        );
+        await page.route("**/api/salesday/day/begin-close", (route) => {
+            current = { ...day, status: "CHO_CHOT" };
+            return route.fulfill({
+                json: { dayId: "day", status: current.status, blockers: [] },
+            });
+        });
+        await page.route("**/api/salesday/day/cancel-close", (route) => {
+            current = { ...day };
+            return route.fulfill({
+                json: { dayId: "day", status: current.status, blockers: [] },
+            });
+        });
+        await page.route("**/api/salesday/day/settlement-preview", (route) =>
+            route.fulfill({
+                json: { expectedCash: 0, netRevenue: 0, cost: 0, blockers: [] },
+            }),
+        );
+        await page.route("**/api/salesday/day/finalize", (route) => {
+            current = null;
+            return route.fulfill({
+                json: {
+                    dayId: "day",
+                    businessDate: day.businessDate,
+                    snapshotVersion: 1,
+                    netRevenue: 0,
+                },
+            });
+        });
+        await page.goto("/sales-day");
+        const status = page
+            .locator("header")
+            .getByRole("link", { name: /Ngày bán|Chưa mở ngày bán/ });
+        await expect(status).toContainText("Đang bán");
+        await page
+            .getByRole("button", { name: "Yêu cầu chốt", exact: true })
+            .click();
+        await expect(status).toContainText("Chờ chốt");
+        await page
+            .getByRole("button", { name: "Hủy yêu cầu chốt", exact: true })
+            .click();
+        await expect(status).toContainText("Đang bán");
+        await page
+            .getByRole("button", { name: "Yêu cầu chốt", exact: true })
+            .click();
+        await page.getByLabel("Tiền mặt kiểm đếm", { exact: true }).fill("0");
+        await page
+            .getByRole("button", { name: "Xác nhận chốt", exact: true })
+            .click();
+        await expect(
+            page.getByText("Đã chốt ngày bán", { exact: true }),
+        ).toBeVisible();
+        await expect(status).toHaveText("Chưa mở ngày bán");
+    });
+});
+
 const day = {
     id: "day",
     businessDate: "2026-12-04",
@@ -148,6 +251,7 @@ for (const [label, permissions, path] of [
     ["staff", ["seating.sessions.manage", "sales.orders.manage"], "/tables"],
     ["kitchen", ["fulfillment.kitchen.process"], "/kitchen"],
     ["bar", ["fulfillment.bar.process"], "/kitchen"],
+    ["admin", ["identity.accounts.manage", "identity.roles.manage"], "/staff"],
 ] as const) {
     test(`login routes ${label} from API permissions and supports password visibility`, async ({
         page,
@@ -157,6 +261,10 @@ for (const [label, permissions, path] of [
             permissions: [...permissions],
         });
         await readFixtures(page);
+        if (label === "admin")
+            await page.route("**/api/identity/accounts**", (route) =>
+                route.fulfill({ json: { items: [], total: 0 } }),
+            );
         await page.goto("/login");
         await page
             .getByLabel("Tài khoản", { exact: true })
@@ -179,6 +287,20 @@ for (const [label, permissions, path] of [
         await expect(page).toHaveURL(
             new RegExp(path === "/" ? "/$" : path + "$"),
         );
+        if (label === "admin") {
+            await expect(
+                page.getByRole("heading", {
+                    name: "Quản lý tài khoản",
+                    exact: true,
+                }),
+            ).toBeVisible();
+            await expect(
+                page.getByRole("heading", {
+                    name: "Danh sách tài khoản (0)",
+                    exact: true,
+                }),
+            ).toBeVisible();
+        }
     });
 }
 
@@ -647,6 +769,8 @@ test("cash collection keeps input across tabs and retries the same payment key",
                 obligation: 50000,
                 netCollected: paid ? 50000 : 0,
                 due: paid ? 0 : 50000,
+                reserved: 0,
+                available: paid ? 0 : 50000,
                 payments: [],
             },
         }),
@@ -685,7 +809,85 @@ test("cash collection keeps input across tabs and retries the same payment key",
     expect(keys).toHaveLength(2);
     expect(keys[0]).toMatch(/^[a-f\d-]{36}$/i);
     expect(keys[1]).toBe(keys[0]);
+    await expect(
+        page.getByRole("button", { name: "Ghi nhận khoản thu", exact: true }),
+    ).toHaveCount(0);
     expect(
         await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBeLessThanOrEqual(390);
+});
+
+test("staff counts never request the manager-only ingredient catalog", async ({
+    page,
+}) => {
+    await mockIdentity(page, { permissions: ["inventory.counts.enter"] });
+    await readFixtures(page);
+    let catalogReads = 0;
+    await page.route("**/api/inventory/catalog", (route) => {
+        catalogReads++;
+        return route.fulfill({ status: 403, json: { code: "Forbidden" } });
+    });
+    await page.route("**/api/inventory/days/day/counts", (route) =>
+        route.fulfill({
+            json: [
+                {
+                    ingredientId: 1,
+                    name: "Gạo",
+                    openingQuantity: 0,
+                    draft: 0,
+                    approved: null,
+                    version: "AQ==",
+                },
+            ],
+        }),
+    );
+    await page.goto("/inventory");
+    await expect(page.getByLabel("Số đếm Gạo", { exact: true })).toBeVisible();
+    await expect(
+        page.getByRole("button", { name: "Lưu nháp", exact: true }),
+    ).toBeEnabled();
+    await expect(
+        page.getByRole("button", { name: "Duyệt", exact: true }),
+    ).toHaveCount(0);
+    await expect(
+        page.getByRole("button", { name: "Nguyên liệu", exact: true }),
+    ).toHaveCount(0);
+    await page
+        .getByRole("button", { name: "Tải lại kho", exact: true })
+        .click();
+    await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
+    expect(catalogReads).toBe(0);
+});
+
+test("order drafts stay with their order and retain every line after a failed send", async ({
+    page,
+}) => {
+    await mockIdentity(page, { permissions: ["sales.orders.manage"] });
+    await readFixtures(page);
+    let sends = 0;
+    await page.route("**/api/sales/orders/1/batches", (route) => {
+        sends++;
+        expect(route.request().postDataJSON().lines).toHaveLength(2);
+        return route.fulfill({ status: 503, json: {} });
+    });
+    await page.goto("/orders?orderId=1");
+    const draft = page.getByRole("region", { name: "Đợt món đang soạn" });
+    await page.getByLabel("Món", { exact: true }).selectOption("i");
+    await page
+        .getByRole("button", { name: "Thêm vào đợt", exact: true })
+        .click();
+    await page
+        .getByRole("button", { name: "Thêm vào đợt", exact: true })
+        .click();
+    await expect(draft.getByRole("listitem")).toHaveCount(2);
+    await page.getByRole("button", { name: /DH-0002.*Bàn 2/ }).click();
+    await expect(draft.getByRole("listitem")).toHaveCount(0);
+    await page.getByRole("button", { name: /DH-0001.*Bàn 1/ }).click();
+    await expect(draft.getByRole("listitem")).toHaveCount(2);
+    await page
+        .getByRole("button", { name: "Gửi đợt món", exact: true })
+        .click();
+    await expect(page.getByRole("alert").first()).toBeVisible();
+    await expect(draft.getByRole("listitem")).toHaveCount(2);
+    expect(sends).toBe(1);
 });
