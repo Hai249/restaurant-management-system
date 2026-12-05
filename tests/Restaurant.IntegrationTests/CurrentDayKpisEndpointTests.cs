@@ -41,6 +41,18 @@ public sealed class CurrentDayKpisEndpointTests
         }
     }
 
+    [Fact]
+    public async Task Busy_day_returns_retryable_error_instead_of_zero_totals()
+    {
+        await using var app = await AppAsync(new Reader { Busy = true });
+        using var client = app.GetTestClient();
+        client.DefaultRequestHeaders.Add("Test-Role", "Manager");
+        client.DefaultRequestHeaders.Add("Test-Reporting", "yes");
+        using var response = await client.GetAsync("/api/reporting/current");
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        Assert.Contains("reporting.current.busy", await response.Content.ReadAsStringAsync());
+        Assert.True(response.Headers.CacheControl!.NoStore);
+    }
 
     private static async Task<WebApplication> AppAsync(Reader reader)
     {
