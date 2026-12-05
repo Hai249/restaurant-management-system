@@ -56,6 +56,15 @@ export function createInventoryApi(request = authFetch) {
                 id === null ? "POST" : "PUT",
                 input,
             ),
+        saveSupplier: (
+            id: number | string | null,
+            input: Schema["SupplierInput"],
+        ) =>
+            write(
+                "/api/inventory/suppliers" + (id === null ? "" : "/" + id),
+                id === null ? "POST" : "PUT",
+                input,
+            ),
         catalog: () =>
             send<InventoryCatalog>(request, "/api/inventory/catalog"),
         counts: (day: string) =>
