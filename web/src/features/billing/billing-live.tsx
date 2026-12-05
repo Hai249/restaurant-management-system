@@ -418,13 +418,42 @@ function BillingWorkspace({
                                             Hiện QR MoMo
                                         </Button>
                                     )}
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        disabled={busy}
+                                        onClick={async () => {
+                                            setBusy(true);
+                                            try {
+                                                setNotice(
+                                                    await api.reconcileMomo(
+                                                        payment.bankReference!.slice(
+                                                            5,
+                                                        ),
+                                                    ),
+                                                );
+                                                await invoice.refetch();
+                                            } catch {
+                                                setError(
+                                                    "Không tra cứu được trạng thái từ MoMo. Vui lòng thử lại.",
+                                                );
+                                            } finally {
+                                                setBusy(false);
+                                            }
+                                        }}
+                                    >
+                                        Tra soát MoMo
+                                    </Button>
                                 </div>
                             )}
                         {payment.status === "CHO_XAC_NHAN" &&
                             can("billing.payments.collect") &&
                             businessDayId && (
                                 <div className="flex gap-2">
-                                    {[true, false].map((confirm) => (
+                                    {(payment.bankReference?.startsWith("MoMo-")
+                                        ? [false]
+                                        : [true, false]
+                                    ).map((confirm) => (
                                         <Button
                                             key={String(confirm)}
                                             variant="outline"

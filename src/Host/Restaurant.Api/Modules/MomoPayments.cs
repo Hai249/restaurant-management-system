@@ -79,27 +79,28 @@ public sealed partial class MomoPayments(IConfiguration config, IHttpClientFacto
         var expected = Sign($"accessKey={Access}&amount={n.Amount}&extraData={n.ExtraData}&message={n.Message}&orderId={n.OrderId}&orderInfo={n.OrderInfo}&orderType={n.OrderType}&partnerCode={n.PartnerCode}&payType={n.PayType}&requestId={n.RequestId}&responseTime={n.ResponseTime}&resultCode={n.ResultCode}&transId={n.TransId}");
         if (!CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(expected), Encoding.ASCII.GetBytes(n.Signature.ToLowerInvariant()))) return Results.Unauthorized();
         if (n.ResultCode != 0) return Results.NoContent();
-        var order = await Order(n.OrderId, ct);
-        if (order == null || n.RequestId != order.OrderId || n.Amount != order.Amount || n.TransId <= 0) return Problem("billing.momo.mismatch");
-        return await Confirm(order, n.TransId, ct);
+        return await Match(n.OrderId, n.RequestId, n.TransId, n.Amount, ct);
     }
 
     private async Task<IResult> Confirm(MomoOrder order, long transaction, CancellationToken ct)
     {
-        if (order.TransactionId != null && order.TransactionId != transaction) return Problem("billing.momo.duplicate");
+        if (order.TransactionId != null && order.TransactionId != transaction) return await Review(order.OrderId, transaction, order.Amount, "duplicate", ct);
         var claimed = await db.Database.ExecuteSqlInterpolatedAsync($"""
             UPDATE billing.MomoCheckout SET TransactionId={transaction}
             WHERE OrderId={order.OrderId} AND (TransactionId IS NULL OR TransactionId={transaction})
             AND NOT EXISTS (SELECT 1 FROM billing.MomoCheckout WITH(UPDLOCK,HOLDLOCK) WHERE TransactionId={transaction} AND OrderId<>{order.OrderId})
             """, ct);
-        if (claimed != 1) return Problem("billing.momo.duplicate");
+        if (claimed != 1) return await Review(order.OrderId, transaction, order.Amount, "duplicate", ct);
         var key = new Guid(SHA256.HashData(Encoding.UTF8.GetBytes("momo-confirm:" + order.OrderId))[..16]);
         var result = await ledger.DecideAsync(order.InvoiceId, order.PaymentId, new(order.DayId), true, Guid.Parse(config["Momo:ServiceActorId"]!), key, ct);
+        if (result.Error is "billing.payment.not_pending" or "billing.invoice.closed" or "salesday.day.not_open")
+            return await Review(order.OrderId, transaction, order.Amount, "late", ct);
         return result.Error == null ? Results.NoContent() : Problem(result.Error);
     }
 
     public static void Map(IEndpointRouteBuilder routes)
     {
+        MapReconciliation(routes);
         routes.MapGet("/api/billing/momo/{orderId}", async (string orderId, MomoPayments service, CancellationToken ct) =>
             await service.Order(orderId, ct) is { } row ? Results.Ok(new { row.PayUrl }) : Results.NotFound())
             .RequireAuthorization(p => p.RequireClaim("permission", "billing.payments.collect"));

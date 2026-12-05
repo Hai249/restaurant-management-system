@@ -90,6 +90,17 @@ export function createBillingApi(request: typeof authFetch = authFetch) {
                 "/api/billing/momo/" + encodeURIComponent(orderId),
             );
         },
+        async reconcileMomo(orderId: string) {
+            const res = await request(
+                "/api/billing/momo/" + encodeURIComponent(orderId) + "/query",
+                { method: "POST" },
+            );
+            if (!res.ok) throw Error();
+            if (res.status === 204)
+                return "Đã đối chiếu. Kiểm tra trạng thái khoản thu và danh sách giao dịch cần tra soát.";
+            const result = await res.json();
+            return String(result.status);
+        },
         collect(
             invoiceId: number | string,
             input: BillingPaymentInput,

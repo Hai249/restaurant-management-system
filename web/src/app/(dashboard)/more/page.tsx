@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { MomoReviews } from "@/features/billing/momo-reviews";
 import {
     ArrowUpRight,
     BarChart2,
@@ -61,6 +62,7 @@ export default function MorePage() {
                     <p>Các công cụ và thông tin dành cho {user?.userName}.</p>
                 </div>
             </header>
+            {user?.roles.includes("Manager") && <MomoReviews />}
             <div className="tools-grid">
                 {items
                     .filter((item) => canAccess(item.href, can))
