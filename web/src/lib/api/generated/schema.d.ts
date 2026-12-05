@@ -1831,7 +1831,60 @@ export interface paths {
                 };
             };
         };
-        put?: never;
+        /** @description Replace an open day's draft using its current version. A stale version returns 409. */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["PurchaseEdit"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StockResult"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
         post?: never;
         delete?: never;
         options?: never;
@@ -3736,6 +3789,8 @@ export interface components {
             createdAt: string;
             /** Format: uuid */
             actor: string;
+            /** Format: byte */
+            version: string;
         };
         PurchaseInput: {
             /** Format: uuid */
@@ -3759,6 +3814,8 @@ export interface components {
         PurchaseTransition: {
             /** Format: uuid */
             dayId: string;
+            /** Format: byte */
+            version?: null | string;
         };
         PurchaseView: {
             header: components["schemas"]["PurchaseHeader"];
@@ -4363,6 +4420,11 @@ export interface components {
             approvedBy: string;
             /** Format: date-time */
             createdAt: string;
+        };
+        PurchaseEdit: {
+            purchase: components["schemas"]["PurchaseInput"];
+            /** Format: byte */
+            version: string;
         };
         GuestBatchProgress: {
             status: string;
