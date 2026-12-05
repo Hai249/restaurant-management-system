@@ -65,6 +65,16 @@ export function createInventoryApi(request = authFetch) {
                 id === null ? "POST" : "PUT",
                 input,
             ),
+        saveConversion: (
+            ingredient: number | string,
+            unit: number | string,
+            input: Schema["ConversionInput"],
+        ) =>
+            write(
+                `/api/inventory/ingredients/${ingredient}/conversions/${unit}`,
+                "PUT",
+                input,
+            ),
         catalog: () =>
             send<InventoryCatalog>(request, "/api/inventory/catalog"),
         counts: (day: string) =>
