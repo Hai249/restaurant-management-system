@@ -17,6 +17,7 @@ import {
 } from "@/features/operations/operation-request";
 import { refundActions, type RefundAction } from "./refund-actions";
 import { BillDocuments } from "./bill-documents";
+import { ObligationAdjustment } from "./obligation-adjustment";
 
 type Schema = components["schemas"];
 type Refund = Schema["RefundView"];
@@ -33,11 +34,15 @@ const labels: Record<string, string> = {
 const methodLabel = (method: string) =>
     method === "TIEN_MAT" ? "Tiền mặt" : "Chuyển khoản";
 
+function lookupCode(input: string) {
+    const code = input.trim().toUpperCase();
+    return /^(?:[1-9]\d{0,18}|(?:DH|HD)-\d{1,19})$/.test(code) ? code : "";
+}
+
 export function RefundPanel({ orderId }: { orderId?: string }) {
     const [input, setInput] = useState(orderId ?? "");
-    const [lookup, setLookup] = useState(
-        orderId && /^[1-9][0-9]{0,18}$/.test(orderId) ? orderId : "",
-    );
+    const [lookup, setLookup] = useState(lookupCode(orderId ?? ""));
+    const [lookupError, setLookupError] = useState("");
     return (
         <section
             className="grid max-w-3xl gap-5"
@@ -50,32 +55,49 @@ export function RefundPanel({ orderId }: { orderId?: string }) {
                 className="flex flex-wrap items-end gap-2"
                 onSubmit={(event) => {
                     event.preventDefault();
-                    setLookup(input.trim());
+                    const code = lookupCode(input);
+                    setLookupError(
+                        code
+                            ? ""
+                            : "Nhập mã đơn như DH-0040, số hóa đơn như HD-40 hoặc ID đơn.",
+                    );
+                    setLookup(code);
                 }}
             >
                 <label className="grid gap-1">
-                    Mã đơn hàng
+                    Mã đơn hàng hoặc số hóa đơn
                     <ValidatedInput
                         className={field}
                         required
-                        inputMode="numeric"
-                        pattern="[1-9][0-9]*"
-                        title="Nhập mã đơn bằng số nguyên dương, không bắt đầu bằng 0."
-                        maxLength={19}
+                        autoComplete="off"
+                        placeholder="DH-0040 hoặc HD-40"
+                        aria-invalid={!!lookupError}
+                        aria-describedby={
+                            lookupError ? "refund-lookup-error" : undefined
+                        }
+                        maxLength={32}
                         value={input}
-                        onChange={(event) => setInput(event.target.value)}
+                        onChange={(event) => {
+                            setInput(event.target.value);
+                            setLookupError("");
+                        }}
                     />
                 </label>
                 <Button type="submit" className="min-h-11">
                     Tìm hóa đơn
                 </Button>
             </form>
-            {lookup && <RefundInvoice key={lookup} orderId={lookup} />}
+            {lookupError && (
+                <p role="alert" id="refund-lookup-error">
+                    {lookupError}
+                </p>
+            )}
+            {lookup && <RefundInvoice key={lookup} code={lookup} />}
         </section>
     );
 }
 
-function RefundInvoice({ orderId }: { orderId: string }) {
+function RefundInvoice({ code }: { code: string }) {
     const { can } = usePermissions();
     const [paymentId, selectPayment] = useState("");
     const [amount, setAmount] = useState<number | null>(null);
@@ -87,10 +109,12 @@ function RefundInvoice({ orderId }: { orderId: string }) {
     const [reference, setReference] = useState("");
     const [notice, setNotice] = useState("");
     const invoice = useQuery({
-        queryKey: ["refund", "invoice", orderId],
+        queryKey: ["refund", "invoice", code],
         queryFn: ({ signal }) =>
             readOperation<Schema["InvoiceView"]>(
-                `/api/billing/orders/${orderId}/invoice`,
+                /^\d+$/.test(code)
+                    ? `/api/billing/orders/${code}/invoice`
+                    : `/api/billing/invoice-lookup?code=${encodeURIComponent(code)}`,
                 signal,
             ),
     });
@@ -344,7 +368,16 @@ function RefundInvoice({ orderId }: { orderId: string }) {
                 </section>
             )}
             {invoice.data && !invoice.isError && (
-                <BillDocuments documents={invoice.data.documents} />
+                <>
+                    <ObligationAdjustment
+                        invoice={invoice.data}
+                        activeDayId={activeDayId}
+                        canAdjust={can("billing.waivers.approve")}
+                        busy={command.isPending || invoice.isError}
+                        refresh={invoice.refetch}
+                    />
+                    <BillDocuments documents={invoice.data.documents} />
+                </>
             )}
             {choice && (
                 <form

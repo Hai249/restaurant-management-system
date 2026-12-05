@@ -95,6 +95,7 @@ public static class ModuleRegistration
         endpoints.MapFulfillmentEndpoints();
         endpoints.MapHub<OperationsHub>("/hubs/operations", options => options.CloseOnAuthenticationExpiration = true);
         endpoints.MapBillingEndpoints();
+        endpoints.MapBillingLookup();
         endpoints.MapInventoryEndpoints();
         endpoints.MapSalesDayEndpoints();
         endpoints.MapAuditEndpoints();

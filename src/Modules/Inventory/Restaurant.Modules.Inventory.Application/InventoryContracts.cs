@@ -14,12 +14,13 @@ public sealed record ConversionInput(Guid DayId, decimal Factor);
 public sealed record SupplierInput(string Name, string? Phone, string? Address, bool Active);
 public sealed record PurchaseLineInput(long IngredientId, long UnitId, decimal Quantity, decimal UnitPrice);
 public sealed record PurchaseInput(Guid DayId, long? SupplierId, bool CashDrawer, string? Note, IReadOnlyList<PurchaseLineInput> Lines);
-public sealed record PurchaseTransition(Guid DayId);
+public sealed record PurchaseEdit(PurchaseInput Purchase, byte[] Version);
+public sealed record PurchaseTransition(Guid DayId, byte[]? Version = null);
 public sealed record StockResult(long? Id, string? Error = null);
 public sealed record StockCatalog(IReadOnlyList<DonVi> Units, IReadOnlyList<NguyenLieu> Ingredients,
     IReadOnlyList<QuyDoi> Conversions, IReadOnlyList<NhaCungCap> Suppliers);
 public sealed record PurchaseHeader(long Id, Guid DayId, string Status, bool CashDrawer, long? SupplierId,
-    string? Note, DateTimeOffset CreatedAt, Guid Actor);
+    string? Note, DateTimeOffset CreatedAt, Guid Actor, byte[] Version);
 public sealed record PurchaseView(PurchaseHeader Header, IReadOnlyList<ChiTietPhieuNhap> Lines, decimal Total);
 
 public interface IInventory
@@ -32,5 +33,6 @@ public interface IInventory
     Task<StockResult> ConversionAsync(long ingredient, long unit, ConversionInput input, CancellationToken ct);
     Task<StockResult> SupplierAsync(long? id, SupplierInput input, CancellationToken ct);
     Task<StockResult> DraftAsync(PurchaseInput input, Guid actor, Guid key, CancellationToken ct);
-    Task<StockResult> TransitionAsync(long id, Guid day, bool post, CancellationToken ct);
+    Task<StockResult> UpdateDraftAsync(long id, PurchaseEdit input, CancellationToken ct);
+    Task<StockResult> TransitionAsync(long id, Guid day, bool post, CancellationToken ct, byte[]? version = null);
 }

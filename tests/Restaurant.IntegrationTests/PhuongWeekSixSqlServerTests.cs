@@ -69,7 +69,13 @@ public sealed class PhuongWeekSixSqlServerTests : DayLedgerSqlFixture
         Assert.Equal(40, bill.NetCollected);
         Assert.Single(bill.Documents, d => d.Kind == "PHIEU_HOAN");
         Assert.Null((await ledger.AdjustAsync(invoice.Id, new(next.Id, -60, "Commercial adjustment"), actor, Guid.NewGuid(), default)).Error);
-        Assert.Equal(0, (await ledger.FindAsync(invoice.Id, default))!.Due);
+        var adjustedBill = (await ledger.FindAsync(invoice.Id, default))!;
+        Assert.Equal(0, adjustedBill.Due);
+        var adjustment = Assert.Single(adjustedBill.Adjustments);
+        Assert.Equal(-60, adjustment.Amount);
+        Assert.Equal(actor, adjustment.ApprovedBy);
+        Assert.Equal(next.Id, adjustment.BusinessDayId);
+        Assert.Equal("Commercial adjustment", adjustment.Reason);
         Assert.Null((await p.GetRequiredService<IDayClosing>().ChangeAsync(next.Id, false, actor, Guid.NewGuid(), default)).Error);
         var second = await settlement.FinalizeAsync(next.Id, new(540, null, false, null), actor, Guid.NewGuid(), default);
         Assert.Null(second.Error);
@@ -167,7 +173,10 @@ public sealed class PhuongWeekSixSqlServerTests : DayLedgerSqlFixture
         Assert.Equal(30, report.Cost);
         Assert.Equal(snapshot.GrossProfit, report.GrossProfit);
         Assert.Equal(60, report.DrawerPurchases);
-        Assert.Equal(20m, Assert.Single(report.Stock).ClosingValue);
+        var itemStock = Assert.Single(report.Stock);
+        Assert.Equal(20m, itemStock.ClosingValue);
+        Assert.Equal("TEA", itemStock.IngredientName);
+        Assert.Equal("TEA", itemStock.UnitName);
         Assert.Equal(edit, await corrections.CorrectAsync(old.Id, input, actor, editKey, default));
         Assert.Equal(adjusted, await corrections.AdjustAsync(delta, actor, key, default));
         Assert.Equal("salesday.day.not_open", (await corrections.AdjustAsync(delta, actor, Guid.NewGuid(), default)).Error);

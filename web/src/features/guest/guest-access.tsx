@@ -1,4 +1,10 @@
 import { useEffect, useRef, useState } from "react";
+import { createRequestKey } from "@/lib/request-key";
+import {
+    guestHeaders,
+    readGuestStorage,
+    writeGuestStorage,
+} from "./guest-storage";
 
 const errors: Record<string, string> = {
     "qr.code.invalid": "Mã tham gia không hợp lệ hoặc phiên bàn đã đóng.",
@@ -9,144 +15,245 @@ const errors: Record<string, string> = {
         "Phiên bàn đã đóng hoặc quyền truy cập đã được thu hồi.",
     "qr.token.invalid": "Quyền truy cập không còn hợp lệ. Hãy quét mã mới.",
 };
-async function guestRequest(path: string, init: RequestInit) {
-    const response = await fetch("/api/public/guest-access/" + path, {
-        ...init,
-        cache: "no-store",
-        credentials: "omit",
-        referrerPolicy: "no-referrer",
-    });
-    if (response.status === 429) {
-        const wait = Number(response.headers.get("Retry-After") ?? 60);
-        throw new LimitError(Number.isFinite(wait) ? Math.max(1, wait) : 60);
-    }
-    if (!response.ok) {
-        const problem = await response.json().catch(() => ({}));
-        throw Error(
-            errors[problem.code] ??
-                "Chưa xác minh được phiên. Hãy quét lại mã.",
+
+class GuestAccessError extends Error {
+    constructor(
+        readonly status: number,
+        readonly code: string,
+        readonly wait: number,
+    ) {
+        super(
+            errors[code] ??
+                (status === 429
+                    ? "Quá nhiều yêu cầu. Vui lòng chờ " +
+                      wait / 1000 +
+                      " giây."
+                    : "Chưa xác minh được phiên bàn."),
         );
     }
-    return response.json();
-}
-class LimitError extends Error {
-    constructor(readonly seconds: number) {
-        super(`Quá nhiều yêu cầu. Vui lòng chờ ${seconds} giây.`);
+    get retry() {
+        return this.status === 429 || this.status >= 500;
     }
 }
 
-export function GuestAccessStatus({
-    tableCode,
-    onToken,
-    onAccessToken,
-}: {
-    tableCode: string;
-    onToken: (token: string | null) => void;
-    onAccessToken?: (token: string | null) => void;
-}) {
+async function guestRequest(
+    path: string,
+    client: string,
+    init: RequestInit = {},
+) {
+    const response = await fetch("/api/public/guest-access/" + path, {
+        ...init,
+        headers: { ...init.headers, ...guestHeaders(client) },
+        cache: "no-store",
+        credentials: "same-origin",
+        referrerPolicy: "no-referrer",
+    });
+    if (!response.ok) {
+        const problem = await response.json().catch(() => null);
+        const seconds = Number(response.headers.get("Retry-After") ?? 60);
+        throw new GuestAccessError(
+            response.status,
+            problem?.code ?? "",
+            response.status === 429
+                ? 1000 * (Number.isFinite(seconds) ? Math.max(1, seconds) : 60)
+                : 5000,
+        );
+    }
+    return response;
+}
+
+type Session = {
+    grantId: string;
+    tableName: string;
+    expiresAt: string;
+    canSubmitOrders: boolean;
+};
+type Access = {
+    client: string;
+    grantId: string;
+    canSubmit: boolean;
+    connected: boolean;
+};
+
+export function useGuestAccess(tableCode: string) {
     const [message, setMessage] = useState("Thực đơn công khai");
-    const join = useRef<string | null>(null);
-    const exchange = useRef<Promise<{
-        token: string;
-        expiresAt: string;
-    }> | null>(null);
+    const [access, setAccess] = useState<Access | null>(null);
+    const [pending, setPending] = useState(true);
+    const exchange = useRef<{
+        code: string;
+        promise: Promise<Response>;
+    } | null>(null);
+
     useEffect(() => {
-        onAccessToken?.(null);
-        onToken(null);
-        if (location.hash) {
-            join.current = new URLSearchParams(location.hash.slice(1)).get("j");
-            history.replaceState(
-                history.state,
-                "",
-                location.pathname + location.search,
-            );
-        }
-        if (!join.current) return;
-        let active = true,
-            timer: ReturnType<typeof setTimeout>,
-            expiryTimer: ReturnType<typeof setTimeout>;
-        let token = "";
-        async function check() {
-            try {
-                const state = await guestRequest("session", {
-                    headers: { Authorization: "Guest " + token },
-                });
-                if (active) {
-                    onAccessToken?.(token);
-                    onToken(state.canSubmitOrders === true ? token : null);
-                    setMessage("Đã vào phiên · " + state.tableName);
-                    timer = setTimeout(check, 20000);
-                }
-            } catch (e) {
-                if (active) {
-                    onAccessToken?.(null);
-                    onToken(null);
-                    setMessage(
-                        e instanceof Error
-                            ? e.message
-                            : "Mất kết nối với phiên bàn.",
-                    );
-                    if (e instanceof LimitError || e instanceof TypeError)
-                        timer = setTimeout(
-                            check,
-                            e instanceof LimitError ? e.seconds * 1000 : 5000,
-                        );
-                }
+        const key = "guest:" + tableCode;
+        const saved = readGuestStorage<{
+            client: string;
+            grantId: string | null;
+        }>(key);
+        const client = saved?.client ?? createRequestKey();
+        let grantId = saved?.grantId ?? null;
+        let active = true;
+        let revision = 0;
+        let timer: ReturnType<typeof setTimeout>;
+        let expiryTimer: ReturnType<typeof setTimeout>;
+
+        function clearGrant() {
+            clearTimeout(expiryTimer);
+            if (grantId) {
+                writeGuestStorage("guest-cart:" + grantId, null);
+                writeGuestStorage("guest-checkout:" + grantId, null);
             }
+            grantId = null;
+            writeGuestStorage(key, null);
+            setAccess(null);
         }
-        async function enter() {
+
+        async function verify(sequence: number, joinError?: string) {
             try {
-                exchange.current ??= guestRequest("exchange", {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ tableCode, joinCode: join.current }),
-                });
-                const grant = await exchange.current;
-                if (!active) return;
-                const ms = Date.parse(grant.expiresAt) - Date.now();
-                if (!grant.token || !Number.isFinite(ms) || ms <= 0)
-                    throw Error(errors["qr.token.expired"]);
-                token = grant.token;
-                join.current = null;
-                exchange.current = null;
-                expiryTimer = setTimeout(() => {
-                    active = false;
-                    clearTimeout(timer);
-                    token = "";
-                    onAccessToken?.(null);
-                    onToken(null);
+                const result = await guestRequest("session", client);
+                const session: Session = await result.json();
+                if (!active || sequence !== revision) return;
+                const ms = Date.parse(session.expiresAt) - Date.now();
+                if (!session.grantId || !Number.isFinite(ms) || ms <= 0) {
+                    clearGrant();
                     setMessage(errors["qr.token.expired"]);
-                }, ms);
-                await check();
-            } catch (e) {
-                if (!active) return;
-                setMessage(
-                    e instanceof TypeError
-                        ? "Không thể kết nối để đổi mã. Hãy quét lại mã."
-                        : e instanceof Error
-                          ? e.message
-                          : "Không thể đổi mã.",
-                );
-                if (e instanceof LimitError) {
-                    exchange.current = null;
-                    timer = setTimeout(enter, e.seconds * 1000);
-                } else {
-                    join.current = null;
-                    exchange.current = null;
+                    return;
                 }
+                if (grantId && grantId !== session.grantId) clearGrant();
+                grantId = session.grantId;
+                writeGuestStorage(key, { client, grantId });
+                setAccess({
+                    client,
+                    grantId,
+                    connected: true,
+                    canSubmit: session.canSubmitOrders === true,
+                });
+                setMessage("Đã vào phiên · " + session.tableName);
+                clearTimeout(expiryTimer);
+                expiryTimer = setTimeout(() => {
+                    revision++;
+                    clearTimeout(timer);
+                    clearGrant();
+                    setMessage(errors["qr.token.expired"]);
+                    setPending(false);
+                }, ms);
+                timer = setTimeout(() => void verify(sequence), 20000);
+            } catch (error) {
+                if (!active || sequence !== revision) return;
+                if (error instanceof GuestAccessError && !error.retry) {
+                    const previouslyJoined = grantId !== null;
+                    clearGrant();
+                    setMessage(
+                        joinError ??
+                            (error.code === "qr.token.missing"
+                                ? previouslyJoined
+                                    ? "Phiên đã hết hạn. Hãy quét mã mới."
+                                    : "Thực đơn công khai"
+                                : error.message),
+                    );
+                } else {
+                    setAccess(
+                        (current) =>
+                            current && { ...current, connected: false },
+                    );
+                    setMessage(
+                        joinError ??
+                            (error instanceof GuestAccessError
+                                ? error.message
+                                : "Mất kết nối. Đang kiểm tra lại phiên…"),
+                    );
+                    timer = setTimeout(
+                        () => void verify(sequence, joinError),
+                        error instanceof GuestAccessError ? error.wait : 5000,
+                    );
+                }
+            } finally {
+                if (active && sequence === revision) setPending(false);
             }
         }
-        setMessage("Đang kiểm tra mã tham gia…");
-        void enter();
+
+        async function readLink(retryCode?: string) {
+            const sequence = ++revision;
+            clearTimeout(timer);
+            const fragment = location.hash;
+            const code =
+                retryCode ?? new URLSearchParams(fragment.slice(1)).get("j");
+            if (!retryCode && code)
+                history.replaceState(
+                    history.state,
+                    "",
+                    location.pathname + location.search,
+                );
+            if (!code) {
+                if (saved || grantId) await verify(sequence);
+                else setPending(false);
+                return;
+            }
+            clearTimeout(expiryTimer);
+            setPending(true);
+            setAccess((current) => current && { ...current, connected: false });
+            writeGuestStorage(key, { client, grantId });
+            setMessage("Đang kiểm tra mã tham gia…");
+            let joinError: string | undefined;
+            const previous = exchange.current;
+            const operation =
+                previous?.code === code
+                    ? previous
+                    : {
+                          code,
+                          promise: (
+                              previous?.promise.catch(() => undefined) ??
+                              Promise.resolve()
+                          ).then(() =>
+                              guestRequest("exchange", client, {
+                                  method: "POST",
+                                  headers: {
+                                      "Content-Type": "application/json",
+                                  },
+                                  body: JSON.stringify({
+                                      tableCode,
+                                      joinCode: code,
+                                  }),
+                              }),
+                          ),
+                      };
+            exchange.current = operation;
+            try {
+                await operation.promise;
+            } catch (error) {
+                if (!active || sequence !== revision) return;
+                if (!(error instanceof GuestAccessError) || error.retry) {
+                    exchange.current = null;
+                    setMessage(
+                        error instanceof GuestAccessError
+                            ? error.message
+                            : "Mất kết nối. Đang thử lại mã tham gia…",
+                    );
+                    timer = setTimeout(
+                        () => void readLink(code),
+                        error instanceof GuestAccessError ? error.wait : 5000,
+                    );
+                    return;
+                }
+                joinError = error.message;
+            }
+            if (!active || sequence !== revision) return;
+            exchange.current = null;
+            await verify(sequence, joinError);
+        }
+
+        const changed = () => void readLink();
+        window.addEventListener("hashchange", changed);
+        queueMicrotask(() => {
+            if (active) changed();
+        });
         return () => {
             active = false;
             clearTimeout(timer);
             clearTimeout(expiryTimer);
+            window.removeEventListener("hashchange", changed);
         };
-    }, [tableCode, onToken, onAccessToken]);
-    return (
-        <p role="status" className="text-xs">
-            {message}
-        </p>
-    );
+    }, [tableCode]);
+
+    return { access, message, pending };
 }

@@ -223,7 +223,7 @@ test("public QR at 360px keeps a private draft and sends no orders", async ({
     page.on("request", (r) => {
         if (new URL(r.url()).pathname.startsWith("/api/")) api.push(r.url());
         if (new URL(r.url()).pathname === "/api/public/menu")
-            menuCredentials.push(r.headers().authorization);
+            menuCredentials.push(r.headers()["x-guest-client"]);
     });
     await mockPublicMenu(page);
     await page.route("**/api/public/guest-access/exchange", async (r) => {
@@ -231,18 +231,20 @@ test("public QR at 360px keeps a private draft and sends no orders", async ({
             tableCode: "T04",
             joinCode: "example",
         });
+        return r.fulfill({ status: 204 });
+    });
+    await page.route("**/api/public/guest-access/session", async (r) => {
+        expect(await r.request().headerValue("Authorization")).toBeNull();
+        expect(await r.request().headerValue("X-Guest-Client")).toMatch(
+            /^[\da-f-]{36}$/,
+        );
         return r.fulfill({
             json: {
-                token: "test-guest",
+                tableName: "Bàn 4",
+                grantId: "read-only",
                 expiresAt: new Date(Date.now() + 60000).toISOString(),
             },
         });
-    });
-    await page.route("**/api/public/guest-access/session", async (r) => {
-        expect(await r.request().headerValue("Authorization")).toBe(
-            "Guest test-guest",
-        );
-        return r.fulfill({ json: { tableName: "Bàn 4" } });
     });
     await page.goto("/guest/T04#j=example");
     await expect(page.getByRole("status")).toContainText(
@@ -259,9 +261,7 @@ test("public QR at 360px keeps a private draft and sends no orders", async ({
     expect(
         await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBeLessThanOrEqual(360);
-    await expect
-        .poll(() => menuCredentials.includes("Guest test-guest"))
-        .toBe(true);
+    await expect.poll(() => menuCredentials.some(Boolean)).toBe(true);
     expect(
         [...new Set(api.map((url) => new URL(url).pathname))].sort(),
     ).toEqual([
