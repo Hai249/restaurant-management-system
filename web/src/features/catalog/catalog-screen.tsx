@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { usePermissions } from "@/components/permission-provider";
+import { Button } from "@/components/ui/button";
 import {
     catalogApi,
     describeCatalogError,
@@ -44,6 +45,23 @@ export function CatalogScreen() {
     async function save(change: CatalogChange, context: Editor) {
         const result = await catalogApi.apply(change);
         setEditor(null);
+        if (context.kind === "archiveItem") {
+            setSelected("");
+            setMenu(
+                (current) =>
+                    current && {
+                        ...current,
+                        items: current.items.map((item) =>
+                            item.id === context.existing.id
+                                ? { ...item, active: false }
+                                : item,
+                        ),
+                    },
+            );
+            setNotice("Đã xóa món khỏi thực đơn bán hàng.");
+            await load();
+            return;
+        }
         if (context.kind === "item" && result.id) setSelected(result.id);
         if (context.kind === "optionGroup" && result.id)
             setOptionSelected(result.id);
@@ -154,10 +172,30 @@ export function CatalogScreen() {
                                 <article className={styles.detail}>
                                     <div className={styles.toolbar}>
                                         <h2>{item.name}</h2>
-                                        {edit(
-                                            { kind: "item", existing: item },
-                                            "Sửa món",
-                                        )}
+                                        <div className="flex flex-wrap gap-2">
+                                            {edit(
+                                                {
+                                                    kind: "item",
+                                                    existing: item,
+                                                },
+                                                "Sửa món",
+                                            )}
+                                            {manage && item.active && (
+                                                <Button
+                                                    type="button"
+                                                    variant="outline"
+                                                    className="text-danger"
+                                                    onClick={() =>
+                                                        setEditor({
+                                                            kind: "archiveItem",
+                                                            existing: item,
+                                                        })
+                                                    }
+                                                >
+                                                    Xóa món
+                                                </Button>
+                                            )}
+                                        </div>
                                     </div>
                                     <p>Mã: {item.code}</p>
                                     <div className={styles.toolbar}>
