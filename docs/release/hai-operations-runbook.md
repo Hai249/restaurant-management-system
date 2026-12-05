@@ -86,6 +86,6 @@ ZAP: cung cấp `ZAP_IMAGE` dạng `ghcr.io/zaproxy/zaproxy@sha256:...` đã ki�
 
 ## Production, phát hành và bàn giao
 
-`infra/compose.production.yml` là mẫu tách project/SQL volume/network/secret, mặc định bind loopback 8443 để chưa mở cho người dùng. Domain/certificate là `quanlynh.id.vn`. Chưa chọn chung hay riêng VPS, chưa có secret/license SQL/cert production. Operator render config, kiểm không dùng chung secret/volume với staging, migrate đúng bundle, bootstrap admin riêng rồi smoke. Chưa deploy production.
+`infra/compose.production.yml` là mẫu tách project/SQL volume/network/secret, mặc định bind loopback 8443 để chưa mở cho người dùng. Service `api` bật sẵn `Outbox__Enabled=true`; không tắt, vì khi đó đợt món đã xác nhận không tạo phiếu bếp/bar và không có realtime. Domain/certificate là `quanlynh.id.vn`. Chưa chọn chung hay riêng VPS, chưa có secret/license SQL/cert production. Operator render config, kiểm không dùng chung secret/volume với staging, migrate đúng bundle, bootstrap admin riêng rồi smoke. Chưa deploy production.
 
 Sau khi 17 tiêu chí, 14 UAT vòng 2, hai restore/API probe, security/performance/device checks đạt và không còn S1/S2: Hiếu review/merge PR develop → main bằng merge commit, gắn v1.0.0, Hải deploy cùng image đã nghiệm thu, smoke và diễn tập rollback. Không tự ghi UAT/tập huấn Done hay gắn tag khi điều kiện chưa đạt. Gói bàn giao gồm runbook này, UAT 1/2, matrix, hướng dẫn từng vai trò của chủ module và backlog có chủ/mức độ.
