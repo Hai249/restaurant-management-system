@@ -19,6 +19,7 @@ const roleNames: Record<string, string> = {
 };
 export default function ProfilePage() {
     const { user, logout } = useAuth();
+    if (!user) return null;
     return (
         <div className="redesign-page profile-workspace">
             <header className="workspace-heading">

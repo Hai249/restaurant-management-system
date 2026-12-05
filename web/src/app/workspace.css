@@ -875,3 +875,12 @@
     color: var(--primary);
     font-size: 13px;
 }
+
+.order-layout[data-stage="order"] > .order-detail {
+    grid-column: 2 / -1;
+}
+@media (max-width: 767px) {
+    .order-layout[data-stage="order"] > .order-detail {
+        grid-column: 1 / -1;
+    }
+}

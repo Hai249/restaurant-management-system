@@ -17,13 +17,12 @@ export function StatusBadge({
     );
 }
 export function elapsedSeconds(since: string, now: number) {
-    // SQL datetime2 values represent UTC but may arrive without an offset.
-    const utc =
-        /^\d{4}-\d{2}-\d{2}T/.test(since) &&
-        !/(?:Z|[+-]\d{2}:?\d{2})$/i.test(since)
+    // SQL DateTime values from Fulfillment are UTC but may omit the zone.
+    const timestamp = Date.parse(
+        /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?$/.test(since)
             ? since + "Z"
-            : since;
-    const timestamp = Date.parse(utc);
+            : since,
+    );
     return Number.isFinite(timestamp)
         ? Math.max(0, Math.floor((now - timestamp) / 1000))
         : null;
@@ -121,11 +120,13 @@ export function QuantityStepper({
     onChange,
     min = 1,
     max = 99,
+    disabled = false,
 }: {
     value: number;
     onChange: (value: number) => void;
     min?: number;
     max?: number;
+    disabled?: boolean;
 }) {
     return (
         <div className={styles.stepper}>
@@ -135,13 +136,14 @@ export function QuantityStepper({
                 variant="outline"
                 aria-label="Giảm số lượng"
                 title="Giảm số lượng"
-                disabled={value <= min}
+                disabled={disabled || value <= min}
                 onClick={() => onChange(Math.max(min, value - 1))}
             >
                 <Minus size={16} />
             </Button>
             <input
                 aria-label="Số lượng"
+                disabled={disabled}
                 type="number"
                 min={min}
                 max={max}
@@ -159,7 +161,7 @@ export function QuantityStepper({
                 variant="outline"
                 aria-label="Tăng số lượng"
                 title="Tăng số lượng"
-                disabled={value >= max}
+                disabled={disabled || value >= max}
                 onClick={() => onChange(Math.min(max, value + 1))}
             >
                 <Plus size={16} />

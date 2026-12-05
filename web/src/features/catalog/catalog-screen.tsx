@@ -71,9 +71,7 @@ export function CatalogScreen() {
         <section className={styles.page}>
             <header className={styles.header}>
                 <div>
-                    <p className={styles.eyebrow}>THỰC ĐƠN NHÀ HÀNG</p>
-                    <h1>QL món ăn</h1>
-                    <p>Quản lý món, giá bán, biến thể và topping.</p>
+                    <h1>{manage ? "Thực đơn" : "Trạng thái món"}</h1>
                 </div>
                 <button
                     className={styles.secondary}
@@ -83,7 +81,10 @@ export function CatalogScreen() {
                 </button>
             </header>
             <nav className={styles.tabs} aria-label="Danh mục thực đơn">
-                {["Món ăn", "Nhóm món", "Tùy chọn & topping"].map((t) => (
+                {(manage
+                    ? ["Món ăn", "Nhóm món", "Tùy chọn & topping"]
+                    : ["Món ăn"]
+                ).map((t) => (
                     <button
                         key={t}
                         aria-pressed={tab === t}

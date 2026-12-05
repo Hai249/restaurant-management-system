@@ -22,6 +22,7 @@ import {
     describeError,
     localBusinessDate,
     SalesDayError,
+    SALES_DAY_CHANGED,
     type BusinessDay,
     type CloseChecklist,
     type DaySnapshot,
@@ -71,6 +72,9 @@ export function SalesDayScreen({
             const value = await api.current(signal);
             if (signal?.aborted) return;
             setDay(value);
+            window.dispatchEvent(
+                new CustomEvent(SALES_DAY_CHANGED, { detail: value }),
+            );
             setCurrentUnavailable(false);
             const nextDay = value?.status === "CHO_CHOT" ? value.id : null;
             if (closingDay.current !== nextDay) {
@@ -225,6 +229,9 @@ export function SalesDayScreen({
             setSnapshot(result);
             setShowHistory(false);
             setDay(null);
+            window.dispatchEvent(
+                new CustomEvent(SALES_DAY_CHANGED, { detail: null }),
+            );
             setChecklist(null);
             setPreview(null);
         } catch (e) {

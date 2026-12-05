@@ -198,7 +198,7 @@ export default function Staff() {
     return (
         <div className={s.page}>
             <header>
-                <h1>Tài khoản nhân viên</h1>
+                <h1>{all ? "Quản lý tài khoản" : "Tài khoản nhân viên"}</h1>
                 <Link href="/more">Về mục Thêm</Link>
             </header>
             {notice && <p role="status">{notice}</p>}
