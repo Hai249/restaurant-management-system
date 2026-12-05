@@ -11,6 +11,7 @@ import { createInventoryApi, type StockCount } from "@/features/inventory/api";
 import { useAuth } from "@/components/auth/auth-provider";
 import { usePermissions } from "@/components/permission-provider";
 import { StockAdjustment } from "@/features/inventory/stock-adjustment";
+import { InventoryCatalogManager } from "@/features/inventory/catalog-manager";
 
 export default function InventoryPage() {
     const { user } = useAuth();
@@ -147,37 +148,30 @@ function InventoryWorkspace() {
                     {catalog.error.message}
                 </p>
             )}
-            {tab === "catalog" && (
-                <div className="overflow-x-auto rounded border bg-white">
-                    <table className="w-full text-sm">
-                        <thead>
-                            <tr className="border-b bg-muted/40 text-left">
-                                <th className="p-3">Mã</th>
-                                <th className="p-3">Nguyên liệu</th>
-                                <th className="p-3">Đơn vị</th>
-                                <th className="p-3">Chế độ</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {(catalog.data?.ingredients ?? []).map((item) => (
-                                <tr key={String(item.id)} className="border-b">
-                                    <td className="p-3 font-mono">{item.ma}</td>
-                                    <td className="p-3 font-medium">
-                                        {item.ten}
-                                    </td>
-                                    <td className="p-3">
-                                        {catalog.data?.units.find(
-                                            (unit) =>
-                                                unit.id === item.donViChuanId,
-                                        )?.ten ?? "Chưa rõ"}
-                                    </td>
-                                    <td className="p-3">{item.cheDo}</td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                </div>
+            {tab === "catalog" && !canManageCatalog && (
+                <p>
+                    Bạn không có quyền quản lý danh mục kho. Chọn Số đếm cuối
+                    ngày để kiểm kê.
+                </p>
             )}
+            {tab === "catalog" && canManageCatalog && catalog.isPending && (
+                <p role="status">Đang tải danh mục kho…</p>
+            )}
+            {tab === "catalog" &&
+                canManageCatalog &&
+                catalog.data &&
+                !catalog.isError && (
+                    <InventoryCatalogManager
+                        catalog={catalog.data}
+                        dayId={dayOpen ? day : null}
+                        canManage={canManageCatalog}
+                        onSaved={() =>
+                            client.invalidateQueries({
+                                queryKey: ["inventory"],
+                            })
+                        }
+                    />
+                )}
             {tab === "counts" && (
                 <div className="space-y-3">
                     {currentDay.isError && (
