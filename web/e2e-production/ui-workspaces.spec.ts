@@ -355,6 +355,10 @@ test("catalog temporary sold-out stays active and archived history remains avail
         });
     });
     await page.goto("/menu");
+    await page.getByRole("button", { name: "Chi tiết món Bún bò" }).click();
+    await expect(
+        page.getByRole("button", { name: "Xóa món", exact: true }),
+    ).toHaveCount(0);
     await expect(
         page.getByRole("heading", { name: "Món đã ngừng", exact: true }),
     ).toHaveCount(0);
@@ -372,6 +376,85 @@ test("catalog temporary sold-out stays active and archived history remains avail
         page.getByRole("heading", { name: "Món đã ngừng", exact: true }),
     ).toBeVisible();
     expect(sold).toBe(true);
+});
+
+test("manager can confirm removing a dish from active sales and find it in inactive items", async ({
+    page,
+}) => {
+    await mockIdentity(page, {
+        roles: ["Manager"],
+        permissions: ["catalog.menu.manage"],
+    });
+    await readFixtures(page);
+    const item = menu.items[0];
+    let removed = false;
+    let writes = 0;
+    await page.route("**/api/catalog/menu", (route) =>
+        route.fulfill({
+            json: {
+                ...menu,
+                items: menu.items.map((row) =>
+                    row.id === item.id && removed
+                        ? { ...row, active: false, version: "Ag==" }
+                        : row,
+                ),
+            },
+        }),
+    );
+    await page.route("**/api/catalog/items/" + item.id, (route) => {
+        expect(route.request().method()).toBe("PUT");
+        expect(route.request().postDataJSON()).toEqual({
+            groupId: item.groupId,
+            code: item.code,
+            name: item.name,
+            station: item.station,
+            version: item.version,
+            active: false,
+        });
+        writes++;
+        if (writes === 1)
+            return route.fulfill({
+                status: 409,
+                json: { code: "catalog.concurrency_conflict" },
+            });
+        removed = true;
+        return route.fulfill({
+            json: { ...item, active: false, version: "Ag==" },
+        });
+    });
+    await page.goto("/menu");
+    const details = page.getByRole("button", {
+        name: "Chi tiết món " + item.name,
+    });
+    await details.click();
+    const remove = page.getByRole("button", { name: "Xóa món", exact: true });
+    const dialog = page.getByRole("dialog", { name: "Xóa món " + item.name });
+    const cancel = dialog.getByRole("button", { name: "Hủy", exact: true });
+    const confirm = dialog.getByRole("button", { name: "Xác nhận xóa món" });
+    await remove.click();
+    await expect(cancel).toBeFocused();
+    await cancel.click();
+    expect(writes).toBe(0);
+    await remove.click();
+    await confirm.click();
+    await expect(dialog.getByRole("alert")).toContainText(
+        "Dữ liệu đã thay đổi",
+    );
+    await cancel.click();
+    await expect(details).toBeVisible();
+    await remove.click();
+    await confirm.click();
+    await expect(dialog).toBeHidden();
+    await expect(details).toHaveCount(0);
+    await expect(
+        page.getByText("Đã xóa món khỏi thực đơn bán hàng."),
+    ).toBeVisible();
+    await page.reload();
+    await expect(details).toHaveCount(0);
+    await page.getByRole("button", { name: /Ngừng dùng/ }).click();
+    await expect(details).toBeVisible();
+    await details.click();
+    await expect(remove).toHaveCount(0);
 });
 
 test("staff opens the table order, keeps draft across tabs and serves only its portions", async ({

@@ -13,6 +13,7 @@ import {
     type ReactElement,
 } from "react";
 import { X } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import {
     CatalogError,
     describeCatalogError,
@@ -31,6 +32,7 @@ import styles from "./catalog.module.css";
 export type Editor =
     | { kind: "group"; existing?: MenuGroup }
     | { kind: "item"; existing?: MenuItem; groupId?: string }
+    | { kind: "archiveItem"; existing: MenuItem }
     | { kind: "variant"; itemId: string; existing?: MenuVariant }
     | { kind: "optionGroup"; existing?: OptionGroup }
     | { kind: "option"; groupId: string; existing?: MenuOption }
@@ -39,6 +41,7 @@ export type Editor =
 const titles = {
     group: "nhóm món",
     item: "món ăn",
+    archiveItem: "món ăn",
     variant: "biến thể",
     optionGroup: "nhóm tùy chọn",
     option: "lựa chọn",
@@ -84,6 +87,7 @@ export function CatalogEditor({
     onSave: (change: CatalogChange, editor: Editor) => Promise<void>;
 }) {
     const dialog = useRef<HTMLDialogElement>(null);
+    const archiveCancel = useRef<HTMLButtonElement>(null);
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState("");
     const assigned =
@@ -118,11 +122,15 @@ export function CatalogEditor({
             ? (editor.existing?.minSelections ?? 0)
             : 0,
     );
-    const title = `${existing ? "Chỉnh sửa" : editor.kind === "assignment" ? "Gắn" : "Thêm"} ${titles[editor.kind]}`;
+    const archive = editor.kind === "archiveItem";
+    const title = archive
+        ? "Xóa món " + editor.existing.name
+        : `${existing ? "Chỉnh sửa" : editor.kind === "assignment" ? "Gắn" : "Thêm"} ${titles[editor.kind]}`;
 
     useEffect(() => {
         const element = dialog.current;
         if (element && !element.open) element.showModal();
+        archiveCancel.current?.focus();
         return () => {
             element?.close();
         };
@@ -187,6 +195,22 @@ export function CatalogEditor({
                         ...lifecycle,
                     },
                 };
+            case "archiveItem": {
+                const { id, groupId, code, name, station, version } =
+                    editor.existing;
+                return {
+                    method: "PUT",
+                    path: `items/${id}`,
+                    body: {
+                        groupId,
+                        code,
+                        name,
+                        station,
+                        version,
+                        active: false,
+                    },
+                };
+            }
             case "variant":
                 return {
                     method,
@@ -290,7 +314,14 @@ export function CatalogEditor({
                 }}
             >
                 <fieldset className={styles.formFields} disabled={saving}>
-                    {editor.kind !== "assignment" && (
+                    {archive && (
+                        <p>
+                            Món sẽ được gỡ khỏi thực đơn bán hàng và chuyển sang
+                            mục Ngừng dùng. Dữ liệu đơn hàng trước đây được lưu
+                            để tra cứu.
+                        </p>
+                    )}
+                    {editor.kind !== "assignment" && !archive && (
                         <Field label={`Tên ${titles[editor.kind]}`}>
                             <ValidatedInput
                                 name="name"
@@ -510,7 +541,7 @@ export function CatalogEditor({
                             </div>
                         </>
                     )}
-                    {existing && "active" in existing && (
+                    {!archive && existing && "active" in existing && (
                         <label className={styles.checkbox}>
                             <input
                                 name="active"
@@ -537,19 +568,30 @@ export function CatalogEditor({
                         className={styles.secondary}
                         disabled={saving}
                         onClick={onClose}
+                        ref={archive ? archiveCancel : undefined}
                     >
                         Hủy
                     </button>
-                    <button
-                        type="submit"
-                        className={styles.primary}
-                        disabled={
-                            saving ||
-                            (editor.kind === "assignment" && !optionGroupId)
-                        }
-                    >
-                        {saving ? "Đang lưu…" : "Lưu"}
-                    </button>
+                    {archive ? (
+                        <Button
+                            type="submit"
+                            variant="destructive"
+                            disabled={saving}
+                        >
+                            {saving ? "Đang xóa…" : "Xác nhận xóa món"}
+                        </Button>
+                    ) : (
+                        <button
+                            type="submit"
+                            className={styles.primary}
+                            disabled={
+                                saving ||
+                                (editor.kind === "assignment" && !optionGroupId)
+                            }
+                        >
+                            {saving ? "Đang lưu…" : "Lưu"}
+                        </button>
+                    )}
                 </div>
             </form>
         </dialog>

@@ -57,9 +57,11 @@ export function SeatingEditor({
 }) {
     const titleId = useId();
     const dialogRef = useRef<HTMLDialogElement>(null);
+    const archiveCancel = useRef<HTMLButtonElement>(null);
     useEffect(() => {
         const dialog = dialogRef.current;
         dialog?.showModal();
+        archiveCancel.current?.focus();
         return () => dialog?.close();
     }, []);
 
@@ -229,6 +231,11 @@ export function SeatingEditor({
                         variant="outline"
                         onClick={onClose}
                         disabled={pending}
+                        ref={
+                            action.kind === "confirm" && action.destructive
+                                ? archiveCancel
+                                : undefined
+                        }
                     >
                         Hủy
                     </Button>

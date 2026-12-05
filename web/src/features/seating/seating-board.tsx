@@ -14,6 +14,7 @@ import { canAccess } from "@/lib/auth/route-permissions";
 import { SeatingEditor, type SeatingEditorAction } from "./seating-editor";
 import {
     describeSeatingFailure,
+    SeatingFailure,
     type SeatingChange,
     type SeatingGateway,
     type SeatingTable,
@@ -187,10 +188,10 @@ function TableCard({
                         onClick={() =>
                             onEdit({
                                 kind: "confirm",
-                                title: `Lưu trữ ${table.name}`,
-                                label: "Lưu trữ bàn",
+                                title: `Xóa bàn ${table.name}`,
+                                label: "Xác nhận xóa bàn",
                                 description:
-                                    "Bàn đã lưu trữ sẽ không còn xuất hiện trên sơ đồ bàn đang hoạt động.",
+                                    "Bàn sẽ được gỡ khỏi sơ đồ. Lịch sử phiên sử dụng bàn được lưu để tra cứu.",
                                 destructive: true,
                                 change: {
                                     kind: "archiveTable",
@@ -199,7 +200,7 @@ function TableCard({
                             })
                         }
                     >
-                        Lưu trữ bàn
+                        Xóa bàn
                     </Button>
                 </div>
             )}
@@ -236,6 +237,7 @@ function BoardContent({
     const loadError = query.error ? describeSeatingFailure(query.error) : null;
     const reload = () => void query.refetch();
     const [editorError, setEditorError] = useState<string | null>(null);
+    const [notice, setNotice] = useState("");
     const [areaFilter, setSelectedArea] = useState("");
     const selectedArea = board?.areas.some((area) => area.id === areaFilter)
         ? areaFilter
@@ -247,6 +249,7 @@ function BoardContent({
 
     function edit(action: SeatingEditorAction) {
         setEditorError(null);
+        setNotice("");
         intent.current = null;
         setEditor(action);
     }
@@ -276,8 +279,18 @@ function BoardContent({
                 intent.current = { payload, key: createRequestKey() };
             await mutation.mutateAsync({ change, key: intent.current.key });
             setEditor(null);
+            if (change.kind === "archiveTable")
+                setNotice("Đã xóa bàn khỏi sơ đồ.");
+            if (change.kind === "archiveArea")
+                setNotice("Đã xóa khu vực khỏi sơ đồ.");
         } catch (error) {
-            setEditorError(describeSeatingFailure(error));
+            setEditorError(
+                change.kind === "archiveTable" &&
+                    error instanceof SeatingFailure &&
+                    error.reason === "tableOccupied"
+                    ? "Bàn đang có phiên sử dụng. Hãy đóng phiên trước khi xóa."
+                    : describeSeatingFailure(error),
+            );
         } finally {
             mutationPending.current = false;
         }
@@ -326,6 +339,11 @@ function BoardContent({
                     )}
                 </div>
             </header>
+            {notice && (
+                <p role="status" className="text-sm">
+                    {notice}
+                </p>
+            )}
             {loading && (
                 <p role="status" className="text-sm text-muted-foreground">
                     Đang tải sơ đồ bàn…
@@ -461,10 +479,10 @@ function BoardContent({
                                                 onClick={() =>
                                                     edit({
                                                         kind: "confirm",
-                                                        title: `Lưu trữ ${area.name}`,
-                                                        label: "Lưu trữ khu vực",
+                                                        title: `Xóa khu vực ${area.name}`,
+                                                        label: "Xác nhận xóa khu vực",
                                                         description:
-                                                            "Khu vực đã lưu trữ sẽ không còn xuất hiện trên sơ đồ bàn đang hoạt động.",
+                                                            "Khu vực sẽ được gỡ khỏi sơ đồ. Hãy chuyển hoặc xóa các bàn còn hoạt động trước.",
                                                         destructive: true,
                                                         change: {
                                                             kind: "archiveArea",
@@ -473,7 +491,7 @@ function BoardContent({
                                                     })
                                                 }
                                             >
-                                                Lưu trữ khu vực
+                                                Xóa khu vực
                                             </Button>
                                         </div>
                                     )}
