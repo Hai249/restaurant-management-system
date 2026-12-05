@@ -45,8 +45,14 @@ internal sealed class BusinessReports(SalesDayDbContext salesDays, BillingDbCont
          select new SoldItem(g.Key, g.Count(), g.Sum(l => l.ThanhTienGoc))).ToListAsync(ct);
 
     private Task<List<ClosingStock>> StockAsync(Guid[] ids, CancellationToken ct) =>
-        inventory.Set<KiemKeTon>().Where(k => ids.Contains(k.NgayBanId) && k.ChotLuc != null)
-            .OrderBy(k => k.ChotLuc).ThenBy(k => k.NguyenLieuId)
-            .Select(k => new ClosingStock(k.NgayBanId, k.NguyenLieuId, k.DonViChotId, k.TonDau, k.SoDemDuyet,
-                k.GiaTriTonCuoi, k.LuongDungChot, k.GiaVonChot)).ToListAsync(ct);
+        (from count in inventory.Set<KiemKeTon>()
+         join ingredient in inventory.Set<NguyenLieu>() on count.NguyenLieuId equals ingredient.Id into ingredients
+         from ingredient in ingredients.DefaultIfEmpty()
+         join unit in inventory.Set<DonVi>() on count.DonViChotId equals (long?)unit.Id into units
+         from unit in units.DefaultIfEmpty()
+         where ids.Contains(count.NgayBanId) && count.ChotLuc != null
+         orderby count.ChotLuc, count.NguyenLieuId
+         select new ClosingStock(count.NgayBanId, count.NguyenLieuId, count.DonViChotId, count.TonDau, count.SoDemDuyet,
+             count.GiaTriTonCuoi, count.LuongDungChot, count.GiaVonChot,
+             ingredient == null ? null : ingredient.Ten, unit == null ? null : unit.Ten)).ToListAsync(ct);
 }

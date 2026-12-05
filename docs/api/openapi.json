@@ -10229,6 +10229,18 @@
               "string"
             ],
             "format": "double"
+          },
+          "ingredientName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "unitName": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

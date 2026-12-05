@@ -4125,6 +4125,8 @@ export interface components {
             usage: null | number | string;
             /** Format: double */
             cost: null | number | string;
+            ingredientName?: null | string;
+            unitName?: null | string;
         };
         ObligationChange: {
             /** Format: uuid */

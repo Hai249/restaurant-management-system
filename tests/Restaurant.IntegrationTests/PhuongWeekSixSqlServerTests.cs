@@ -173,7 +173,10 @@ public sealed class PhuongWeekSixSqlServerTests : DayLedgerSqlFixture
         Assert.Equal(30, report.Cost);
         Assert.Equal(snapshot.GrossProfit, report.GrossProfit);
         Assert.Equal(60, report.DrawerPurchases);
-        Assert.Equal(20m, Assert.Single(report.Stock).ClosingValue);
+        var itemStock = Assert.Single(report.Stock);
+        Assert.Equal(20m, itemStock.ClosingValue);
+        Assert.Equal("TEA", itemStock.IngredientName);
+        Assert.Equal("TEA", itemStock.UnitName);
         Assert.Equal(edit, await corrections.CorrectAsync(old.Id, input, actor, editKey, default));
         Assert.Equal(adjusted, await corrections.AdjustAsync(delta, actor, key, default));
         Assert.Equal("salesday.day.not_open", (await corrections.AdjustAsync(delta, actor, Guid.NewGuid(), default)).Error);
