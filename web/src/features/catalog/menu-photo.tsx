@@ -1,4 +1,5 @@
 import Image from "next/image";
+import { UtensilsCrossed } from "lucide-react";
 import { useState } from "react";
 import { authFetch } from "@/lib/auth/auth-client";
 import type { MenuItem } from "./api";
@@ -8,7 +9,12 @@ export function MenuPhoto({ objectKey }: { objectKey?: string | null }) {
     const match = /^menu\/([a-f0-9]{32})\/([a-f0-9]{64}\.(?:webp|jpg))$/.exec(
         objectKey ?? "",
     );
-    if (!match) return null;
+    if (!match)
+        return (
+            <span className="menu-photo-empty" aria-hidden="true">
+                <UtensilsCrossed size={28} />
+            </span>
+        );
     return (
         <Image
             unoptimized

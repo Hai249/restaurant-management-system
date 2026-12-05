@@ -122,6 +122,25 @@ async function verifyMenuImageUpload(
         r.fulfill({ json: { businessDayId: "day", soldOut: [] } }),
     );
     await page.route("**/api/sales/portions", (r) => r.fulfill({ json: [] }));
+    await page.route("**/api/seating/board", (r) => r.fulfill({ json: [] }));
+    await page.route("**/api/sales/orders/**", (r) =>
+        r.fulfill({
+            json: {
+                items: [
+                    {
+                        id: 1,
+                        code: "DH-IMAGE",
+                        businessDayId: "day",
+                        type: "MANG_DI",
+                        sessionId: null,
+                        customerName: "Ảnh thực đơn",
+                        batches: [],
+                    },
+                ],
+                total: 1,
+            },
+        }),
+    );
     await page.route("**/image/upload", (r) => {
         expect(r.request().postDataJSON().contentType).toBe(contentType);
         return r.fulfill({
@@ -172,7 +191,7 @@ async function verifyMenuImageUpload(
         mimeType: "image/png",
         buffer: Buffer.from(png, "base64"),
     });
-    for (const path of ["/menu", "/orders", "/guest/T04"]) {
+    for (const path of ["/menu", "/orders?orderId=1", "/guest/T04"]) {
         if (path !== "/menu") await page.goto(path);
         const image = page
             .locator('img[src*="/api/public/menu-images/"]')

@@ -1,5 +1,5 @@
 "use client";
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
@@ -13,7 +13,11 @@ import {
 import { RequestAttempts } from "./request-attempts";
 
 export function BillingLive(
-    props: { orderId?: number; businessDayId?: string } = {},
+    props: {
+        orderId?: number;
+        businessDayId?: string;
+        children?: ReactNode;
+    } = {},
 ) {
     if (!props.orderId)
         return (
@@ -25,13 +29,14 @@ export function BillingLive(
                 để thu tiền.
             </p>
         );
-    return <BillingWorkspace {...props} />;
+    return <BillingWorkspace key={props.orderId} {...props} />;
 }
 
 function BillingWorkspace({
     orderId,
     businessDayId,
-}: { orderId?: number; businessDayId?: string } = {}) {
+    children,
+}: { orderId?: number; businessDayId?: string; children?: ReactNode } = {}) {
     const api = useMemo(() => createBillingApi(), []);
     const { can } = usePermissions();
     const attempts = useRef(new RequestAttempts());
@@ -104,7 +109,12 @@ function BillingWorkspace({
         invoice.error.status === 404
     )
         return (
-            <p role="status">Xác nhận ít nhất một đợt món để lập hóa đơn.</p>
+            <div className="space-y-3">
+                <p role="status">
+                    Xác nhận ít nhất một đợt món để lập hóa đơn.
+                </p>
+                {children}
+            </div>
         );
     if (!invoice.data)
         return (
@@ -120,13 +130,14 @@ function BillingWorkspace({
         );
     const bill = invoice.data;
     const due = Number(bill.due);
+    const available = Number(bill.available);
     return (
         <section
-            className="space-y-4 rounded-xl border bg-white p-4"
+            className="min-w-0 space-y-4 border-t pt-4"
             aria-label="Hóa đơn và thu tiền"
         >
             <h2 className="text-xl font-semibold">Hóa đơn và thu tiền</h2>
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid gap-3 border-y py-4 sm:grid-cols-3">
                 <p>
                     Tổng nghĩa vụ
                     <strong className="block">
@@ -141,7 +152,10 @@ function BillingWorkspace({
                 </p>
                 <p>
                     Còn phải thu
-                    <strong className="block" data-testid="invoice-due">
+                    <strong
+                        className="block text-xl text-primary"
+                        data-testid="invoice-due"
+                    >
                         {money(due)} VND
                     </strong>
                 </p>
@@ -156,7 +170,27 @@ function BillingWorkspace({
                     {notice}
                 </p>
             )}
-            {can("billing.payments.collect") && (
+            {due <= 0 && (
+                <p
+                    role="status"
+                    className="border-l-4 border-emerald-600 bg-emerald-50 p-3 font-semibold"
+                >
+                    {Number(bill.netCollected) >= Number(bill.obligation)
+                        ? "Đã thu đủ"
+                        : "Không còn nghĩa vụ phải thu"}
+                </p>
+            )}
+            {Number(bill.reserved) > 0 && (
+                <p
+                    role="status"
+                    className="border-l-4 border-amber-600 bg-amber-50 p-3"
+                >
+                    Chuyển khoản chờ xác nhận: {money(Number(bill.reserved))}{" "}
+                    VND
+                </p>
+            )}
+            {due <= 0 && Number(bill.reserved) === 0 && children}
+            {can("billing.payments.collect") && available > 0 && (
                 <form
                     className="grid gap-3 sm:grid-cols-2"
                     onSubmit={(event) => {
@@ -230,14 +264,23 @@ function BillingWorkspace({
                             />
                         </label>
                     )}
+                    {method === "TIEN_MAT" &&
+                        amount !== null &&
+                        tendered !== null &&
+                        tendered >= amount && (
+                            <p className="self-center text-sm" role="status">
+                                Tiền trả khách:{" "}
+                                <strong>{money(tendered - amount)} VND</strong>
+                            </p>
+                        )}
                     <div className="flex flex-wrap items-end gap-2">
                         <Button
                             type="button"
                             variant="outline"
-                            disabled={busy || due <= 0}
+                            disabled={busy || available <= 0}
                             onClick={() => {
-                                setAmount(due);
-                                setTendered(due);
+                                setAmount(available);
+                                setTendered(available);
                             }}
                         >
                             Điền số tiền còn lại
@@ -247,7 +290,7 @@ function BillingWorkspace({
                                 busy ||
                                 !businessDayId ||
                                 !amount ||
-                                amount > due ||
+                                amount > available ||
                                 (method === "TIEN_MAT" &&
                                     (tendered ?? 0) < amount)
                             }
@@ -311,7 +354,7 @@ function BillingWorkspace({
                     </div>
                 ))}
             </section>
-            {can("billing.waivers.approve") && due > 0 && (
+            {can("billing.waivers.approve") && available > 0 && (
                 <form
                     className="grid gap-3 border-t pt-3"
                     onSubmit={(event) => {
@@ -350,7 +393,10 @@ function BillingWorkspace({
                     <Button
                         variant="outline"
                         disabled={
-                            busy || !waiver || waiver > due || !businessDayId
+                            busy ||
+                            !waiver ||
+                            waiver > available ||
+                            !businessDayId
                         }
                     >
                         Xác nhận miễn thu

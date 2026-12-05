@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useSeatingBoard, useSeatingChange } from "./queries";
-import { LayoutGrid, Plus, RefreshCw } from "lucide-react";
+import { LayoutGrid, Plus, RefreshCw, Armchair } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { GuestInviteButton } from "./guest-invite";
 import { cn } from "@/lib/utils";
@@ -48,11 +48,12 @@ function TableCard({
     return (
         <article
             aria-label={table.name}
-            className={cn(
-                "flex min-w-0 flex-col gap-3 rounded-md border bg-card p-4",
-                session ? "border-primary/40" : "",
-            )}
+            className={cn("floor-table", session ? "border-primary/40" : "")}
+            data-occupied={Boolean(session)}
         >
+            <div className="table-symbol" aria-hidden="true">
+                <Armchair size={34} />
+            </div>
             <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                     <h3 className="break-words font-semibold">{table.name}</h3>
@@ -296,7 +297,7 @@ function BoardContent({
     const disabled = !board || loading || saving || Boolean(loadError);
 
     return (
-        <div className="space-y-5">
+        <div className="seating-workspace redesign-page">
             <header className="flex flex-wrap items-center justify-between gap-3">
                 <h1 className="flex items-center gap-2 text-xl font-semibold">
                     <LayoutGrid
@@ -340,6 +341,20 @@ function BoardContent({
             )}
             {board && (
                 <>
+                    <dl className="table-summary" aria-label="Tình trạng bàn">
+                        <div>
+                            <dt>Tổng số bàn</dt>
+                            <dd>{scopedTables.length}</dd>
+                        </div>
+                        <div>
+                            <dt>Trống</dt>
+                            <dd>{freeCount}</dd>
+                        </div>
+                        <div>
+                            <dt>Đang phục vụ</dt>
+                            <dd>{occupiedCount}</dd>
+                        </div>
+                    </dl>
                     <div className="flex flex-wrap items-center gap-3 border-b pb-3 text-sm">
                         <label className="flex items-center gap-2">
                             Khu vực
