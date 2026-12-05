@@ -96,6 +96,7 @@ export const errorMessages: Record<string, string> = {
     "salesday.day.already_closed": "Ngày bán đã được chốt.",
     "salesday.day.not_found": "Không tìm thấy ngày bán.",
     "salesday.snapshot.not_found": "Chưa có snapshot chốt ngày.",
+    "salesday.open.busy": "Đang có yêu cầu mở ngày bán khác. Hãy thử lại.",
     "salesday.close.busy": "Ngày bán đang được xử lý. Hãy thử lại.",
 };
 

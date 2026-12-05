@@ -1,6 +1,10 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
 using Restaurant.Modules.Inventory.Application;
 using Restaurant.Modules.SalesDay.Application;
+using Restaurant.Modules.SalesDay.Infrastructure.Persistence;
+using Restaurant.Shared.SqlServer;
 using Xunit;
 
 namespace Restaurant.IntegrationTests;
@@ -12,6 +16,28 @@ public sealed class InventoryInactiveCountSqlServerTests : DayLedgerSqlFixture
 
     [SqlServerFact]
     public Task Archiving_an_unused_ingredient_removes_the_empty_count_from_closing() => CheckClosingAsync(archive: true);
+
+    [SqlServerFact]
+    public async Task Saving_a_stock_count_reports_conflict_when_the_day_lock_times_out()
+    {
+        await using var scope = services!.CreateAsyncScope();
+        var provider = scope.ServiceProvider;
+        var (ingredient, _) = await MaterialAsync(provider, "LOCKED");
+        var counts = provider.GetRequiredService<IStockCounts>();
+        var row = Assert.Single(await counts.ListAsync(day, default));
+        var db = provider.GetRequiredService<SalesDayDbContext>();
+
+        await using (var transaction = await db.Database.BeginTransactionAsync())
+        {
+            await BusinessDayLock.AcquireAsync(db.Database.GetDbConnection(), transaction.GetDbTransaction(), day,
+                BusinessDayLockMode.Exclusive, timeoutMilliseconds: 0);
+            var blocked = await counts.SaveAsync(day, ingredient, 1, row.Version, false, actor, default);
+            Assert.Equal("inventory.write.conflict", blocked.Error);
+        }
+
+        Assert.Null((await counts.SaveAsync(day, ingredient, 1, row.Version, false, actor, default)).Error);
+        Assert.Equal(1, Assert.Single(await counts.ListAsync(day, default)).Draft);
+    }
 
     private async Task CheckClosingAsync(bool archive)
     {
