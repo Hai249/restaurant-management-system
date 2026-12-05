@@ -6422,6 +6422,47 @@
           }
         }
       }
+    },
+    "/api/billing/invoice-lookup": {
+      "get": {
+        "tags": [
+          "Billing"
+        ],
+        "operationId": "BillingInvoiceLookup",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoiceView"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "description": "Looks up an invoice by displayed DH order code or HD invoice number, including closed orders."
+      }
     }
   },
   "components": {

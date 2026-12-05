@@ -5,7 +5,8 @@ import { authFetch } from "@/lib/auth/auth-client";
 
 const errors: Record<string, string> = {
     "salesday.day.not_open": "Ngày bán chưa mở hoặc đang chờ chốt.",
-    "billing.invoice.not_found": "Chưa tìm thấy hóa đơn của đơn hàng này.",
+    "billing.invoice.not_found":
+        "Chưa tìm thấy hóa đơn. Hãy kiểm tra mã đơn hoặc số hóa đơn.",
     "billing.refund.invalid_transition":
         "Trạng thái hoàn tiền đã thay đổi. Hãy tải lại.",
     "billing.amount.exceeds_available": "Số tiền vượt quá mức có thể hoàn.",

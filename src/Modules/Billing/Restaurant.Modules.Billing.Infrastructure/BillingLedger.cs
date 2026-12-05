@@ -27,6 +27,9 @@ public sealed partial class BillingLedger(BillingDbContext db, IBillingDayGate d
     public Task<long?> ForOrderAsync(long orderId, CancellationToken ct) => db.Set<HoaDon>()
         .Where(x => x.DonHangId == orderId).Select(x => (long?)x.Id).SingleOrDefaultAsync(ct);
 
+    public Task<long?> ForNumberAsync(string number, CancellationToken ct) => db.Set<HoaDon>()
+        .Where(x => x.MaHoaDon == number).Select(x => (long?)x.Id).SingleOrDefaultAsync(ct);
+
     public Task<string?> DocumentAsync(long documentId, CancellationToken ct) => db.Set<ChungTu>()
         .Where(x => x.Id == documentId).Select(x => x.NoiDungChot).SingleOrDefaultAsync(ct);
 

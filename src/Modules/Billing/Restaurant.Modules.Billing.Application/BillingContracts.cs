@@ -43,6 +43,7 @@ public interface IBillingLedger
     Task<MoneyResult> AdjustAsync(long invoiceId, ObligationChange input, Guid actor, Guid key, CancellationToken ct);
     Task<InvoiceView?> FindAsync(long invoiceId, CancellationToken ct);
     Task<long?> ForOrderAsync(long orderId, CancellationToken ct);
+    Task<long?> ForNumberAsync(string number, CancellationToken ct);
     Task<string?> DocumentAsync(long documentId, CancellationToken ct);
     Task<MoneyResult> CollectAsync(long invoiceId, CollectPayment request, Guid actor, Guid key, CancellationToken ct);
     Task<MoneyResult> DecideAsync(long invoiceId, long paymentId, TransferDecision request, bool confirm, Guid actor, Guid key, CancellationToken ct);
