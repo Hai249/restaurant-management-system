@@ -1831,7 +1831,60 @@ export interface paths {
                 };
             };
         };
-        put?: never;
+        /** @description Replace an open day's draft using its current version. A stale version returns 409. */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["PurchaseEdit"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StockResult"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
         post?: never;
         delete?: never;
         options?: never;
@@ -2516,6 +2569,24 @@ export interface paths {
                         "application/json": components["schemas"]["SettlementPreview"];
                     };
                 };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
             };
         };
         put?: never;
@@ -2997,7 +3068,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        get: operations["SalesOpenOrders"];
         put?: never;
         post: operations["SalesCreateOrder"];
         delete?: never;
@@ -3119,6 +3190,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/billing/invoice-lookup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Looks up an invoice by displayed DH order code or HD invoice number, including closed orders. */
+        get: operations["BillingInvoiceLookup"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/reporting/current": {
         parameters: {
             query?: never;
@@ -3186,6 +3274,7 @@ export interface components {
         ChangePasswordRequest: {
             currentPassword: null | string;
             newPassword: null | string;
+            newUserName?: null | string;
         };
         CreateAreaRequest: {
             code: string;
@@ -3527,6 +3616,7 @@ export interface components {
             waivers: components["schemas"]["BillWaiver"][];
             documents: components["schemas"]["BillDocument"][];
             paymentStatus?: null | string;
+            adjustments?: components["schemas"]["BillAdjustment"][];
         };
         MoneyResult: {
             /** Format: int64 */
@@ -3716,6 +3806,8 @@ export interface components {
             createdAt: string;
             /** Format: uuid */
             actor: string;
+            /** Format: byte */
+            version: string;
         };
         PurchaseInput: {
             /** Format: uuid */
@@ -3739,6 +3831,8 @@ export interface components {
         PurchaseTransition: {
             /** Format: uuid */
             dayId: string;
+            /** Format: byte */
+            version?: null | string;
         };
         PurchaseView: {
             header: components["schemas"]["PurchaseHeader"];
@@ -3967,6 +4061,7 @@ export interface components {
         ImageUploadRequest: {
             /** Format: int32 */
             bytes: number;
+            contentType?: null | string;
         };
         ImageUpload: {
             /** Format: uuid */
@@ -3977,6 +4072,7 @@ export interface components {
             /** Format: uuid */
             uploadId: string;
             version: string;
+            contentType?: null | string;
         };
         GuestInvite: {
             tableCode: string;
@@ -3999,6 +4095,8 @@ export interface components {
             expiresAt: string;
             /** @default false */
             canSubmitOrders: boolean;
+            /** Format: uuid */
+            grantId?: null | string;
         };
         BusinessReport: {
             /** Format: date */
@@ -4044,6 +4142,8 @@ export interface components {
             usage: null | number | string;
             /** Format: double */
             cost: null | number | string;
+            ingredientName?: null | string;
+            unitName?: null | string;
         };
         ObligationChange: {
             /** Format: uuid */
@@ -4169,6 +4269,11 @@ export interface components {
             /** Format: date-time */
             deliveredAt: null | string;
             version: string;
+            dishName?: null | string;
+            variantName?: null | string;
+            optionNames?: null | string[];
+            note?: null | string;
+            orderCode?: null | string;
         };
         TerminalTicket: {
             /** Format: int64 */
@@ -4215,6 +4320,34 @@ export interface components {
             reason: string;
             /** Format: uuid */
             requestKey: string;
+        };
+        OpenOrdersPage: {
+            items: components["schemas"]["OpenOrder"][];
+            /** Format: int32 */
+            total: number | string;
+        };
+        OpenOrder: {
+            /** Format: int64 */
+            id: number | string;
+            code: string;
+            type: string;
+            /** Format: uuid */
+            businessDayId: string;
+            /** Format: int64 */
+            sessionId: null | number | string;
+            tableLabel: null | string;
+            customerName: null | string;
+            batches: components["schemas"]["OpenOrderBatch"][];
+        };
+        OpenOrderBatch: {
+            /** Format: int64 */
+            id: number | string;
+            /** Format: int32 */
+            number: number | string;
+            status: string;
+            /** Format: int64 */
+            total: number | string;
+            portions: components["schemas"]["PortionView"][];
         };
         PortionView: {
             /** Format: int64 */
@@ -4292,6 +4425,34 @@ export interface components {
         GuestBatchReceipt: {
             id: string;
             status: string;
+            progress?: null | components["schemas"]["GuestBatchProgress"];
+        };
+        BillAdjustment: {
+            /** Format: int64 */
+            id: number | string;
+            /** Format: double */
+            amount: number | string;
+            reason: string;
+            /** Format: uuid */
+            businessDayId: string;
+            /** Format: uuid */
+            approvedBy: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        PurchaseEdit: {
+            purchase: components["schemas"]["PurchaseInput"];
+            /** Format: byte */
+            version: string;
+        };
+        GuestBatchProgress: {
+            status: string;
+            /** Format: int32 */
+            total: number | string;
+            /** Format: int32 */
+            served: number | string;
+            /** Format: int32 */
+            cancelled: number | string;
         };
         CurrentDayKpis: {
             /** Format: uuid */
@@ -6263,7 +6424,10 @@ export interface operations {
     CatalogPublicMenu: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Browser tab ID used to select the guest's HttpOnly cookie. The ID alone does not authorize access. */
+                "X-Guest-Client"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -6856,6 +7020,7 @@ export interface operations {
                 toUtc?: string;
                 page?: string;
                 pageSize?: string;
+                sourceModule?: string;
             };
             header?: never;
             path?: never;
@@ -7259,7 +7424,10 @@ export interface operations {
     GuestExchange: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Browser tab ID. If supplied, exchange sets a Secure HttpOnly cookie and returns 204 instead of a token body. */
+                "X-Guest-Client"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -7277,6 +7445,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["GuestToken"];
                 };
+            };
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Bad Request */
             400: {
@@ -7304,7 +7479,10 @@ export interface operations {
     GuestSession: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Browser tab ID used to select the guest's HttpOnly cookie. The ID alone does not authorize access. */
+                "X-Guest-Client"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -7927,6 +8105,38 @@ export interface operations {
             };
         };
     };
+    SalesOpenOrders: {
+        parameters: {
+            query?: {
+                page?: number | string;
+                pageSize?: number | string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpenOrdersPage"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     SalesCreateOrder: {
         parameters: {
             query?: never;
@@ -8192,6 +8402,8 @@ export interface operations {
             query?: never;
             header?: {
                 "Idempotency-Key"?: string;
+                /** @description Browser tab ID used to select the guest's HttpOnly cookie. The ID alone does not authorize access. */
+                "X-Guest-Client"?: string;
             };
             path?: never;
             cookie?: never;
@@ -8261,7 +8473,10 @@ export interface operations {
     GuestTrackBatch: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Browser tab ID used to select the guest's HttpOnly cookie. The ID alone does not authorize access. */
+                "X-Guest-Client"?: string;
+            };
             path: {
                 id: number;
             };
@@ -8310,7 +8525,10 @@ export interface operations {
     GuestCancelBatch: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Browser tab ID used to select the guest's HttpOnly cookie. The ID alone does not authorize access. */
+                "X-Guest-Client"?: string;
+            };
             path: {
                 id: number;
             };
@@ -8356,6 +8574,37 @@ export interface operations {
             };
             /** @description Too Many Requests */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    BillingInvoiceLookup: {
+        parameters: {
+            query: {
+                code: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoiceView"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

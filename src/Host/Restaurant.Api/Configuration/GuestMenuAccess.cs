@@ -1,4 +1,5 @@
 using Restaurant.Modules.Seating.Application;
+using Restaurant.Modules.Seating.Presentation;
 
 namespace Restaurant.Api.Configuration;
 
@@ -11,18 +12,18 @@ public static class GuestMenuAccess
         {
             context.Response.Headers.CacheControl = "no-store";
             context.Response.Headers.Pragma = "no-cache";
-            var header = context.Request.Headers.Authorization.ToString();
             // The existing public menu is read-only. A supplied session credential must still be validated.
-            if (header.Length == 0)
+            if (context.Request.Headers.Authorization.Count == 0 &&
+                !context.Request.Headers.ContainsKey(GuestBrowserAccess.ClientHeader))
             {
                 await next(context);
                 return;
             }
             string? error = "qr.token.missing";
-            if (header.StartsWith("Guest ", StringComparison.OrdinalIgnoreCase))
+            if (GuestBrowserAccess.Token(context.Request) is { } token)
             {
                 var access = context.RequestServices.GetRequiredService<IGuestAccess>();
-                error = (await access.CheckAsync(header[6..], context.RequestAborted)).Error;
+                error = (await access.CheckAsync(token, context.RequestAborted)).Error;
             }
             if (error is not null)
             {

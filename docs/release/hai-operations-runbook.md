@@ -4,6 +4,10 @@ Nguồn công việc: PDF phân công cập nhật 17/11/2026 và `docs/phan-con
 
 ## Jenkins
 
+Job `restaurant-deployment/staging` đã triển khai thành công `8470387` qua SSH ở build #2. Build #4 kiểm thử và tải `5f63861` lên VPS. Sau khi quản trị VPS duyệt SHA, helper áp dụng gói đó và kiểm tra migration, readiness và revision của hai image. Quy trình staging này dùng gói image qua SSH. Quy trình xuất image lên GHCR thuộc job `restaurant-management`.
+
+Khi Jenkins báo đã tải gói nhưng SHA chưa được duyệt, quản trị VPS thêm đúng SHA vào danh sách phê duyệt của helper. Gọi lại helper để áp dụng gói đã được kiểm tra. Lịch sử build giữ kết quả của lần chạy ban đầu. Chi tiết job nằm tại [hướng dẫn Jenkins staging](hai-jenkins-auto-deploy.md).
+
 `Jenkinsfile` dùng Multibranch Pipeline và agent Linux mang label `restaurant-linux`. Agent cần Git, .NET SDK trong `global.json`, Node 22/npm, Python 3, Docker/Compose, OpenSSL, Gitleaks đã kiểm checksum. Không chạy build trên controller. Agent đang được cấp Docker socket cho job tin cậy này; không dùng agent này cho repository/PR không tin cậy. Controller hiện chạy trong container Docker `jenkins` trên máy Windows. Đã khởi động lại và tạo node `restaurant-linux` với 1 executor, container `restaurant-jenkins-agent` và volume riêng `restaurant-jenkins-agent-work`. Agent Linux thực hiện Docker và Bash; SQL test chia sẻ network namespace của agent để kết nối loopback, không mở SQL ra mạng ngoài.
 
 Job `restaurant-management` đã được tạo từ `infra/jenkins/multibranch.xml`, Script Path `Jenkinsfile`, chỉ quét `develop` và nhánh giao việc `feature/hai-week7-delivery-20261124`. Sau merge, bỏ nhánh giao việc khỏi regex. Poll mỗi 5 phút được cấu hình trong pipeline. Giới hạn job và quyền sửa Jenkinsfile/credentials cho người duy trì; **không cấp credential folder này cho PR từ fork hoặc nhánh không tin cậy**. PR có thể chạy GitHub Actions không có secret. Điều kiện `when` là điều phối pipeline, không thay thế phân quyền Jenkins.
@@ -26,7 +30,7 @@ Trước khi cài, review commit và chạy `ShellCheck`/test ở CI. Chép **c�
 
 Từ compose thực tế đang chạy, chuẩn bị snapshot `/etc/restaurant/staging/compose.yml`, `runtime.env` mode 0600 và `images.yml` đang pin API/web bằng digest. Giữ đúng volume SQL hiện có, subnet, proxy IP và certificate mounts; **không dùng compose mẫu để tạo database rỗng thay database đang chạy**. Thêm logging override sau khi render cấu hình và review. Không restart SQL khi chỉ cập nhật ứng dụng.
 
-Tạo `/etc/restaurant/operations.env` mode 0600 từ `infra/operations.env.example`, bổ sung phần `infra/deploy.env.example`. Các giá trị mẫu phải được thay bằng cấu hình thật. Tài khoản `deploy` hiện chỉ có NOPASSWD cho helper cũ; cần operator cài helper mới và sudoers bằng `visudo`. Sudo rule chỉ cho `/usr/local/sbin/restaurant-deploy`; helper tự từ chối mọi argument ngoài một SHA 40 ký tự. Không cấp shell hoặc docker group cho khóa CI.
+Tạo `/etc/restaurant/operations.env` mode 0600 từ `infra/operations.env.example` (VPS production dùng `infra/operations.production.env.example`), bổ sung phần `infra/deploy.env.example`. Các giá trị mẫu phải được thay bằng cấu hình thật. Tài khoản `deploy` hiện chỉ có NOPASSWD cho helper cũ; cần operator cài helper mới và sudoers bằng `visudo`. Sudo rule chỉ cho `/usr/local/sbin/restaurant-deploy`; helper tự từ chối mọi argument ngoài một SHA 40 ký tự. Không cấp shell hoặc docker group cho khóa CI.
 
 Dòng authorized_keys của khóa CI phải có:
 
@@ -58,21 +62,23 @@ Cần hai bucket riêng: ảnh public (CORS chỉ origin frontend được duy�
 
 Cài hai unit `restaurant-backup.*` vào `/etc/systemd/system`, `systemctl daemon-reload`, `systemctl enable --now restaurant-backup.timer`. Giờ lịch: 03:15 Asia/Ho_Chi_Minh, jitter tối đa 15 phút; log qua journal. Chạy thủ công một lần rồi kiểm object/checksum và URL public backup bị từ chối. Chưa có bucket/token nên chưa nghiệm thu phần này.
 
-`restore-drill.sh <object.bak.age>` tải lại từ R2, kiểm digest, giải mã, VERIFYONLY, tạo **database mới** `RestaurantRestore_<timestamp>_<pid>`, khôi phục tất cả logical data/log files và CHECKDB. Không có WITH REPLACE. Giữ database để operator chạy API image đúng phiên bản với connection string tới database mới, readiness và smoke nghiệp vụ; kết quả script là `DATABASE_RESTORED`, `apiProbe=PENDING`, không phải toàn bộ drill PASS. Sau probe, operator xóa đúng tên database drill đã ghi trong log. Làm hai lần độc lập và lưu ngày/object/SHA/API revision/probe/cleanup vào báo cáo.
+`restore-drill.sh <object.bak.age>` tải lại từ R2, kiểm digest, giải mã, VERIFYONLY, tạo **database mới** `RestaurantRestore_<timestamp>_<pid>`, khôi phục tất cả logical data/log files và CHECKDB. Không có WITH REPLACE. Sau CHECKDB, script kiểm bảng `__EFMigrationsHistory` của 9 module có migration (audit, billing, catalog, fulfillment, identity, inventory, sales, salesday, seating) phải tồn tại và có dòng, để bản sao lưu của database rỗng hoặc nhầm database không thể đạt. Giữ database để operator chạy API image đúng phiên bản với connection string tới database mới, readiness và smoke nghiệp vụ; kết quả script là `DATABASE_RESTORED`, `schemaCheck=PASS`, `apiProbe=PENDING`, không phải toàn bộ drill PASS. Sau probe, chạy `restore-drill-cleanup.sh <tên database drill>` với đúng tên ghi trong log; script chỉ nhận tên dạng `RestaurantRestore_<yyyyMMddTHHmmss>_<pid>`, từ chối mọi tên khác và không bao giờ xóa database ứng dụng. Thêm module có migration thì thêm schema vào danh sách trong `restore-drill.sh` (test `test_restore_scripts.py` báo lệch). Làm hai lần độc lập và lưu ngày/object/SHA/API revision/probe/cleanup vào báo cáo.
 
 ## Giám sát, realtime, bảo mật và hiệu năng
 
-`monitor.py` kiểm disk >80%, RAM >90%, backup quá 26 giờ và HTTPS smoke. Cài `restaurant-monitor.*`; lỗi trả exit 1 và ghi journal. Có unit test kích hoạt từng ngưỡng, không lấp đầy đĩa thật. Cần nối trạng thái failed tới kênh cảnh báo nhóm bằng hệ thống được chủ repo cung cấp; hiện **chưa gửi thông báo ra ngoài**.
+`monitor.py` kiểm đĩa >80%, RAM >90%, bản sao lưu quá 26 giờ và HTTPS. Cài `restaurant-monitor.*` vào `/etc/systemd/system`, đặt `monitor.py` và `smoke.py` trong `/usr/local/lib/restaurant`, rồi chạy `sudo systemctl daemon-reload` và `sudo systemctl enable --now restaurant-monitor.timer`. Lỗi trả exit 1 và ghi journal.
 
-`/hubs/` trong Nginx chuyển WebSocket Upgrade, không buffer, timeout 3600 giây. Chỉ có cấu hình chưa chứng minh backend đã có hub. Khi Hiếu merge hub thật, chạy:
+Để gửi cảnh báo, lưu URL webhook HTTPS của kênh nhóm trong file riêng `/etc/restaurant/monitor-webhook.url` do root sở hữu với quyền `0600`. Đặt `MONITOR_WEBHOOK_URL_FILE=/etc/restaurant/monitor-webhook.url` trong `/etc/restaurant/monitor.env`. Webhook phải nhận POST JSON có trường `text`. Service gửi khi danh sách lỗi thay đổi và khi hệ thống phục hồi. Nếu kênh nhận thất bại, lần kiểm tra tiếp theo sẽ thử lại. Kiểm tra bằng `sudo systemctl start restaurant-monitor.service` và `sudo journalctl -u restaurant-monitor.service`. Đối chiếu thông báo nhận được trong kênh nhóm khi diễn tập trên staging.
+
+`/hubs/` trong Nginx chuyển WebSocket Upgrade, không buffer, timeout 3600 giây. Trình duyệt đã xác thực và kết nối qua WebSocket trên staging `5f63861`. Runner của repo dùng một phiên Staff và duy trì 50 kết nối. Trong thư mục `web`, đặt `HAI_STAGING_CREDENTIAL_FILE` trỏ đến file tài khoản staging riêng rồi chạy:
 
 ```bash
-k6 run --summary-export artifacts/release/signalr.json scripts/release/signalr.k6.js
+node scripts/hai-signalr-soak.mjs
 ```
 
-Biến riêng: `BASE_URL` HTTPS origin và `SIGNALR_ACCESS_TOKEN`. Kịch bản mở 50 kết nối SignalR/JSON, negotiate thật, handshake, ping và giữ 30 phút; rớt sớm bị fail. Không thay thế đo p95 sự kiện đến UI ≤2 giây hoặc thử âm thanh trên thiết bị thật.
+Kết quả nằm ở `artifacts/release/staging-signalr-30min.json`. Runner dùng WebSocket, đăng ký nhận sự kiện, đọc snapshot và xác thực lại khi kết nối lại. Đo p95 sự kiện đến UI ≤2 giây và kiểm âm thanh trên thiết bị thật nằm trong kịch bản nghiệm thu riêng.
 
-`hot-flows.k6.js` yêu cầu `FLOW_FILE` riêng, `ALLOW_TEST_WRITES=true`, `BASE_URL`, `LOAD_USERNAME`, `LOAD_PASSWORD`. Fixture mô tả các bước login/order/confirm/payment đúng API của commit đang test, các bước cleanup/đóng đơn nếu có; không dùng dữ liệu kinh doanh thật. Mỗi bước có `operation`, `path`, `method`, `body`, `statuses`, `extract`; giá trị body `$name` lấy từ biến, `{name}` trong path lấy từ response trước. Không có fixture mẫu giả làm thật. Ngưỡng từng thao tác p95 <500 ms và không request sai; tải mặc định 2 VU/1 phút cần điều chỉnh theo rate limit và tài khoản riêng.
+`hot-flows.k6.js` dùng `FLOW_FILE`, `ALLOW_TEST_WRITES=true`, `BASE_URL`, `LOAD_USERNAME` và `LOAD_PASSWORD`. Chạy trên HTTPS với dữ liệu thử riêng hoặc trên demo `http://localhost:3187` bằng `demo.staff`. Fixture mô tả các bước đăng nhập, tạo đơn, xác nhận, thu tiền và dọn dữ liệu thử. Mỗi bước có `operation`, `path`, `method`, `body`, `statuses` và `extract`. Giá trị body `$name` lấy từ biến. Giá trị `{name}` trong path lấy từ response trước. Runner mặc định chạy 2 người dùng ảo, mỗi người 4 lượt, tối đa 1 phút. Ngưỡng cho từng thao tác là p95 dưới 500 ms và mọi phản hồi khớp trạng thái mong đợi.
 
 Lighthouse: cài LHCI đã khóa phiên bản trên agent, đặt `LIGHTHOUSE_QR_URL` là trang QR hoạt động rồi `lhci autorun --config=scripts/release/lighthouserc.cjs`. Ba lần chạy mobile 360px; performance ≥80, accessibility ≥90. Token trong URL QR và báo cáo phải giữ riêng, không upload public.
 
@@ -80,6 +86,6 @@ ZAP: cung cấp `ZAP_IMAGE` dạng `ghcr.io/zaproxy/zaproxy@sha256:...` đã ki�
 
 ## Production, phát hành và bàn giao
 
-`infra/compose.production.yml` là mẫu tách project/SQL volume/network/secret, mặc định bind loopback 8443 để chưa mở cho người dùng. Domain/certificate là `quanlynh.id.vn`. Chưa chọn chung hay riêng VPS, chưa có secret/license SQL/cert production. Operator render config, kiểm không dùng chung secret/volume với staging, migrate đúng bundle, bootstrap admin riêng rồi smoke. Chưa deploy production.
+`infra/compose.production.yml` là mẫu tách project/SQL volume/network/secret, mặc định bind loopback 8443 để chưa mở cho người dùng. Service `api` bật sẵn `Outbox__Enabled=true`; không tắt, vì khi đó đợt món đã xác nhận không tạo phiếu bếp/bar và không có realtime. Domain/certificate là `quanlynh.id.vn`. Chưa chọn chung hay riêng VPS, chưa có secret/license SQL/cert production. Operator render config, kiểm không dùng chung secret/volume với staging, migrate đúng bundle, bootstrap admin riêng rồi smoke. Chưa deploy production.
 
 Sau khi 17 tiêu chí, 14 UAT vòng 2, hai restore/API probe, security/performance/device checks đạt và không còn S1/S2: Hiếu review/merge PR develop → main bằng merge commit, gắn v1.0.0, Hải deploy cùng image đã nghiệm thu, smoke và diễn tập rollback. Không tự ghi UAT/tập huấn Done hay gắn tag khi điều kiện chưa đạt. Gói bàn giao gồm runbook này, UAT 1/2, matrix, hướng dẫn từng vai trò của chủ module và backlog có chủ/mức độ.

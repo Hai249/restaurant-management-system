@@ -20,6 +20,7 @@ public sealed class BusinessAudit(IServiceProvider services, IHttpContextAccesso
             "Identity" => services.GetRequiredService<IdentityDbContext>(),
             "Seating" => services.GetRequiredService<SeatingDbContext>(),
             "Sales" => services.GetRequiredService<SalesDbContext>(),
+            "Billing" => services.GetRequiredService<Restaurant.Modules.Billing.Infrastructure.Persistence.BillingDbContext>(),
             "Fulfillment" => services.GetRequiredService<FulfillmentDbContext>(),
             _ => throw new ArgumentException("Unsupported audit producer.", nameof(entry))
         };

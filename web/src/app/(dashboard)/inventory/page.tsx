@@ -1,4 +1,5 @@
 "use client";
+import { ValidatedInput } from "@/components/ui/validated-control";
 
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -11,7 +12,10 @@ import { createInventoryApi, type StockCount } from "@/features/inventory/api";
 import { useAuth } from "@/components/auth/auth-provider";
 import { usePermissions } from "@/components/permission-provider";
 import { StockAdjustment } from "@/features/inventory/stock-adjustment";
+import { InventoryCatalogForms } from "@/features/inventory/inventory-catalog-forms";
 import { InventoryCatalogManager } from "@/features/inventory/catalog-manager";
+import { InventoryPurchases } from "@/features/inventory/inventory-purchases";
+import { displayDate } from "@/lib/vietnam-date";
 
 export default function InventoryPage() {
     const { user } = useAuth();
@@ -26,9 +30,13 @@ export default function InventoryPage() {
 function InventoryWorkspace() {
     const { user } = useAuth();
     const { can } = usePermissions();
+    const canCatalog = can("inventory.catalog.manage");
+    const canEnter = can("inventory.counts.enter");
+    const canApprove = can("inventory.counts.approve");
+    const canCount = canEnter || canApprove;
+    const canPurchase = can("inventory.purchases.manage");
     const canAdjust =
         user?.roles.includes("Manager") && can("inventory.adjustments.approve");
-    const canManageCatalog = can("inventory.catalog.manage");
     const currentDay = useQuery({
         queryKey: ["stock-adjustment", "day"],
         queryFn: ({ signal }) =>
@@ -39,27 +47,49 @@ function InventoryWorkspace() {
         !currentDay.isError && currentDay.data?.status === "DANG_BAN";
     const api = createInventoryApi();
     const client = useQueryClient();
-    const [tab, setTab] = useState<"catalog" | "counts" | "adjust">(
-        canManageCatalog ? "catalog" : "counts",
+    const refreshInventory = () =>
+        client.invalidateQueries({ queryKey: ["inventory"] });
+    const [tab, setTab] = useState<
+        "catalog" | "purchases" | "counts" | "adjust"
+    >(
+        canCatalog
+            ? "catalog"
+            : canPurchase
+              ? "purchases"
+              : canCount
+                ? "counts"
+                : "adjust",
     );
     const catalog = useQuery({
         queryKey: ["inventory", "catalog"],
         queryFn: api.catalog,
+        enabled: (tab === "catalog" || tab === "purchases") && canCatalog,
         retry: false,
-        enabled: canManageCatalog,
     });
     const counts = useQuery({
         queryKey: ["inventory", "counts", day],
         queryFn: () => api.counts(day),
-        enabled: tab === "counts" && Boolean(day),
+        enabled: canCount && tab === "counts" && Boolean(day),
         retry: false,
     });
     const [message, setMessage] = useState("");
+    const [error, setError] = useState("");
     const [busy, setBusy] = useState(false);
 
     async function update(row: StockCount, quantity: number, approve: boolean) {
-        if (!dayOpen || (approve && !row.version)) return;
+        if (
+            busy ||
+            !dayOpen ||
+            (approve
+                ? !can("inventory.counts.approve") || !row.version
+                : !can("inventory.counts.enter")) ||
+            !Number.isFinite(quantity) ||
+            quantity < 0
+        )
+            return;
         setBusy(true);
+        setMessage("");
+        setError("");
         try {
             if (approve && row.version)
                 await api.approveCount(day, row.ingredientId, row.version);
@@ -75,7 +105,7 @@ function InventoryWorkspace() {
             });
             setMessage("Đã cập nhật số đếm tồn.");
         } catch (error) {
-            setMessage(
+            setError(
                 error instanceof Error
                     ? error.message
                     : "Không thể cập nhật tồn kho.",
@@ -86,14 +116,17 @@ function InventoryWorkspace() {
     }
 
     return (
-        <section className="space-y-4">
+        <section className="inventory-workspace space-y-4">
             <header className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                     <h1 className="flex items-center gap-2 text-2xl font-semibold">
                         <Package size={22} /> Kho nguyên liệu
                     </h1>
                     <p className="text-sm text-muted-foreground">
-                        Danh mục, quy đổi và kiểm kê nguyên liệu
+                        {currentDay.data
+                            ? "Ngày bán " +
+                              displayDate(currentDay.data.businessDate)
+                            : "Chưa mở ngày bán"}
                     </p>
                 </div>
                 <Button
@@ -102,27 +135,48 @@ function InventoryWorkspace() {
                     aria-label="Tải lại kho"
                     title="Tải lại kho"
                     onClick={() => {
-                        if (canManageCatalog) void catalog.refetch();
+                        if (
+                            (tab === "catalog" || tab === "purchases") &&
+                            canCatalog
+                        )
+                            void catalog.refetch();
+                        if (tab === "purchases")
+                            void client.invalidateQueries({
+                                queryKey: ["inventory", "purchases"],
+                            });
                         void currentDay.refetch();
-                        if (tab === "counts" && day) void counts.refetch();
+                        if (tab === "counts" && canCount && day)
+                            void counts.refetch();
                     }}
                 >
                     <RefreshCw size={16} />
                 </Button>
             </header>
             <div className="flex flex-wrap gap-2 border-b">
-                <Button
-                    variant={tab === "catalog" ? "default" : "ghost"}
-                    onClick={() => setTab("catalog")}
-                >
-                    Danh mục kho
-                </Button>
-                <Button
-                    variant={tab === "counts" ? "default" : "ghost"}
-                    onClick={() => setTab("counts")}
-                >
-                    Số đếm cuối ngày
-                </Button>
+                {canCatalog && (
+                    <Button
+                        variant={tab === "catalog" ? "default" : "ghost"}
+                        onClick={() => setTab("catalog")}
+                    >
+                        Danh mục kho
+                    </Button>
+                )}
+                {canPurchase && (
+                    <Button
+                        variant={tab === "purchases" ? "default" : "ghost"}
+                        onClick={() => setTab("purchases")}
+                    >
+                        Phiếu nhập
+                    </Button>
+                )}
+                {canCount && (
+                    <Button
+                        variant={tab === "counts" ? "default" : "ghost"}
+                        onClick={() => setTab("counts")}
+                    >
+                        Số đếm cuối ngày
+                    </Button>
+                )}
                 {canAdjust && (
                     <Button
                         variant={tab === "adjust" ? "default" : "ghost"}
@@ -132,6 +186,14 @@ function InventoryWorkspace() {
                     </Button>
                 )}
             </div>
+            {tab === "purchases" && canPurchase && (
+                <InventoryPurchases
+                    key={day}
+                    dayId={day}
+                    dayOpen={dayOpen}
+                    catalog={catalog.data}
+                />
+            )}
             {tab === "adjust" && user && canAdjust && (
                 <StockAdjustment key={user.id} />
             )}
@@ -143,34 +205,42 @@ function InventoryWorkspace() {
                     {message}
                 </p>
             )}
-            {catalog.isError && (
-                <p role="alert" className="text-red-700">
-                    {catalog.error.message}
+            {(tab === "catalog" || tab === "purchases") &&
+                canCatalog &&
+                catalog.isError && (
+                    <p role="alert" className="text-red-700">
+                        {catalog.error.message}
+                    </p>
+                )}
+            {error && (
+                <p
+                    role="alert"
+                    className="border-l-4 border-red-600 bg-red-50 p-3 text-sm"
+                >
+                    {error}
                 </p>
             )}
-            {tab === "catalog" && !canManageCatalog && (
-                <p>
-                    Bạn không có quyền quản lý danh mục kho. Chọn Số đếm cuối
-                    ngày để kiểm kê.
-                </p>
-            )}
-            {tab === "catalog" && canManageCatalog && catalog.isPending && (
+            {tab === "catalog" && canCatalog && catalog.isPending && (
                 <p role="status">Đang tải danh mục kho…</p>
             )}
             {tab === "catalog" &&
-                canManageCatalog &&
+                canCatalog &&
                 catalog.data &&
                 !catalog.isError && (
-                    <InventoryCatalogManager
-                        catalog={catalog.data}
-                        dayId={dayOpen ? day : null}
-                        canManage={canManageCatalog}
-                        onSaved={() =>
-                            client.invalidateQueries({
-                                queryKey: ["inventory"],
-                            })
-                        }
-                    />
+                    <>
+                        <InventoryCatalogForms
+                            catalog={catalog.data}
+                            dayId={dayOpen ? day : null}
+                            refresh={refreshInventory}
+                        />
+                        <InventoryCatalogManager
+                            catalog={catalog.data}
+                            dayId={dayOpen ? day : null}
+                            canManage={canCatalog}
+                            allowCreate={false}
+                            onSaved={refreshInventory}
+                        />
+                    </>
                 )}
             {tab === "counts" && (
                 <div className="space-y-3">
@@ -191,9 +261,11 @@ function InventoryWorkspace() {
                     )}
                     {counts.data?.map((row) => (
                         <CountRow
-                            key={String(row.ingredientId)}
+                            key={String(row.ingredientId) + ":" + day}
                             row={row}
                             busy={busy || !dayOpen}
+                            canEnter={canEnter}
+                            canApprove={canApprove}
                             onSave={(quantity, approve) =>
                                 void update(row, quantity, approve)
                             }
@@ -209,44 +281,63 @@ function CountRow({
     row,
     busy,
     onSave,
+    canEnter,
+    canApprove,
 }: {
     row: StockCount;
     busy: boolean;
+    canEnter: boolean;
+    canApprove: boolean;
     onSave: (quantity: number, approve: boolean) => void;
 }) {
     const [quantity, setQuantity] = useState(
         Number(row.draft ?? row.openingQuantity),
     );
     return (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded border bg-white p-4">
+        <div className="grid min-w-0 gap-3 rounded-md border bg-card p-4 lg:grid-cols-[minmax(0,1fr)_auto]">
             <div>
                 <strong>{row.name}</strong>
                 <p className="text-sm text-muted-foreground">
-                    Sổ sách: {row.openingQuantity} · Đã duyệt:{" "}
+                    Tồn đầu ngày: {row.openingQuantity} · Đã duyệt:{" "}
                     {row.approved ?? "Chưa duyệt"}
                 </p>
             </div>
-            <div className="flex items-center gap-2">
-                <input
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+                <ValidatedInput
                     aria-label={"Số đếm " + row.name}
                     className="w-24 rounded border p-2 text-right"
                     type="number"
+                    min="0"
+                    disabled={busy || !canEnter}
                     step="0.001"
                     value={quantity}
                     onChange={(event) =>
                         setQuantity(Number(event.target.value))
                     }
                 />
-                <Button disabled={busy} onClick={() => onSave(quantity, false)}>
-                    Lưu nháp
-                </Button>
-                <Button
-                    disabled={busy || !row.version}
-                    variant="outline"
-                    onClick={() => onSave(quantity, true)}
-                >
-                    Duyệt
-                </Button>
+                {canEnter && (
+                    <Button
+                        disabled={
+                            busy || !Number.isFinite(quantity) || quantity < 0
+                        }
+                        onClick={() => onSave(quantity, false)}
+                    >
+                        Lưu nháp
+                    </Button>
+                )}
+                {canApprove && (
+                    <Button
+                        disabled={
+                            busy ||
+                            !row.version ||
+                            quantity !== Number(row.draft)
+                        }
+                        variant="outline"
+                        onClick={() => onSave(quantity, true)}
+                    >
+                        Duyệt
+                    </Button>
+                )}
             </div>
         </div>
     );

@@ -24,7 +24,9 @@ public static class BillingEndpoints
             .WithName("BillingDocument").Produces<PrintableBill>();
         var collect = billing.MapGroup("/invoices/{id:long}/payments").RequireAuthorization(policy => policy.RequireClaim("permission", "billing.payments.collect"));
         collect.MapPost("", (long id, CollectPayment body, HttpContext http, [FromHeader(Name = "Idempotency-Key")] string? requestKey, IBillingLedger ledger, CancellationToken ct) =>
-            Write(http, requestKey, (actor, key) => ledger.CollectAsync(id, body, actor, key, ct))).WithName("BillingCollect").Produces<MoneyResult>().ProducesProblem(400).ProducesProblem(404).ProducesProblem(409);
+            Write(http, requestKey, (actor, key) => body.BankReference?.Trim().StartsWith("MoMo-", StringComparison.OrdinalIgnoreCase) == true
+                ? Task.FromResult(new MoneyResult(null, "billing.input.invalid"))
+                : ledger.CollectAsync(id, body, actor, key, ct))).WithName("BillingCollect").Produces<MoneyResult>().ProducesProblem(400).ProducesProblem(404).ProducesProblem(409);
         collect.MapPost("/{paymentId:long}/confirm", (long id, long paymentId, TransferDecision body, HttpContext http, [FromHeader(Name = "Idempotency-Key")] string? requestKey, IBillingLedger ledger, CancellationToken ct) =>
             Write(http, requestKey, (actor, key) => ledger.DecideAsync(id, paymentId, body, true, actor, key, ct))).WithName("BillingConfirm").Produces<MoneyResult>().ProducesProblem(400).ProducesProblem(404).ProducesProblem(409);
         collect.MapPost("/{paymentId:long}/cancel", (long id, long paymentId, TransferDecision body, HttpContext http, [FromHeader(Name = "Idempotency-Key")] string? requestKey, IBillingLedger ledger, CancellationToken ct) =>

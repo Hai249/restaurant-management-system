@@ -1,5 +1,6 @@
 "use client";
 
+import { createRequestKey } from "@/lib/request-key";
 import { useMemo } from "react";
 import { CheckCircle2, RefreshCw } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -73,7 +74,7 @@ export function ServiceLive() {
                     body: JSON.stringify({
                         station: ticket.station,
                         version: ticket.version,
-                        requestKey: crypto.randomUUID(),
+                        requestKey: createRequestKey(),
                     }),
                 },
             );

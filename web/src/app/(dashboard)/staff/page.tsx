@@ -1,4 +1,5 @@
 "use client";
+import { ValidatedInput } from "@/components/ui/validated-control";
 import Link from "next/link";
 import { Plus } from "lucide-react";
 import { useRef, useState } from "react";
@@ -40,6 +41,7 @@ function AccountForm({
     const [error, setError] = useState(""),
         [busy, setBusy] = useState(false);
     const lock = useRef(false);
+    const [missingRole, setMissingRole] = useState(false);
     const hasRoles = action === "create" || action === "roles";
     return (
         <form
@@ -50,7 +52,7 @@ function AccountForm({
                 const fields = new FormData(e.currentTarget);
                 const chosen = fields.getAll("role");
                 if (hasRoles && !chosen.length) {
-                    setError("Chọn ít nhất một vai trò.");
+                    setMissingRole(true);
                     return;
                 }
                 lock.current = true;
@@ -103,31 +105,61 @@ function AccountForm({
                     <div className={s.accountDetails}>
                         <label>
                             Tên đăng nhập
-                            <input name="name" required autoComplete="off" />
+                            <ValidatedInput
+                                name="name"
+                                required
+                                maxLength={256}
+                                pattern="[A-Za-z0-9._@+\-]+"
+                                title="Tên đăng nhập chỉ gồm chữ không dấu, số hoặc các ký tự . _ @ + -"
+                                autoComplete="off"
+                            />
                         </label>
                         <label>
                             Email
-                            <input type="email" name="email" required />
+                            <ValidatedInput
+                                type="email"
+                                name="email"
+                                maxLength={256}
+                                required
+                            />
                         </label>
                     </div>
                 )}
                 {(action === "create" || action === "reset-password") && (
                     <div className={s.passwordField}>
                         <label htmlFor="account-password">Mật khẩu mới</label>
-                        <input
+                        <ValidatedInput
                             id="account-password"
                             type="password"
                             name="password"
                             required
                             minLength={12}
+                            maxLength={1024}
+                            pattern={
+                                "(?=[\\s\\S]*[A-Z])(?=[\\s\\S]*[a-z])(?=[\\s\\S]*[0-9])(?=[\\s\\S]*[^a-zA-Z0-9])[\\s\\S]{12,}"
+                            }
+                            title="Mật khẩu cần ít nhất 12 ký tự, gồm chữ hoa (A-Z), chữ thường (a-z), chữ số và ký tự đặc biệt."
                             autoComplete="new-password"
                             aria-describedby="password-length"
                         />
-                        <small id="password-length">Ít nhất 12 ký tự</small>
+                        <small id="password-length">
+                            Ít nhất 12 ký tự, gồm chữ hoa, chữ thường, chữ số và
+                            ký tự đặc biệt.
+                        </small>
                     </div>
                 )}
                 {hasRoles && (
-                    <fieldset>
+                    <fieldset
+                        aria-invalid={missingRole}
+                        aria-describedby={
+                            missingRole ? "account-role-error" : undefined
+                        }
+                        onChange={(e) =>
+                            setMissingRole(
+                                !e.currentTarget.querySelector("input:checked"),
+                            )
+                        }
+                    >
                         <legend>Vai trò</legend>
                         <div className={s.roles}>
                             {Object.entries(roles)
@@ -152,6 +184,15 @@ function AccountForm({
                                     </label>
                                 ))}
                         </div>
+                        {missingRole && (
+                            <small
+                                id="account-role-error"
+                                role="alert"
+                                className="text-red-700"
+                            >
+                                Chọn ít nhất một vai trò.
+                            </small>
+                        )}
                     </fieldset>
                 )}
                 {action === "deactivate" && (
@@ -198,7 +239,7 @@ export default function Staff() {
     return (
         <div className={s.page}>
             <header>
-                <h1>Tài khoản nhân viên</h1>
+                <h1>{all ? "Quản lý tài khoản" : "Tài khoản nhân viên"}</h1>
                 <Link href="/more">Về mục Thêm</Link>
             </header>
             {notice && <p role="status">{notice}</p>}

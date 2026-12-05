@@ -84,7 +84,7 @@ export function BillDocuments({
                         <Printer aria-hidden="true" /> In chứng từ
                     </Button>
                     {createPortal(
-                        <div className="hidden print:block" data-billing-print>
+                        <div data-billing-print>
                             <BillContent bill={bill} />
                         </div>,
                         document.body,

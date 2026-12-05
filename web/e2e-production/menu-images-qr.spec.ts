@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 import { mockIdentity } from "./helpers/identity";
 import { mockPublicMenu } from "./helpers/public-menu";
 
@@ -7,12 +7,7 @@ test("a closed session loses guest access while the public menu stays readable",
 }) => {
     await mockPublicMenu(page);
     await page.route("**/api/public/guest-access/exchange", (r) =>
-        r.fulfill({
-            json: {
-                token: "only-for-this-session",
-                expiresAt: new Date(Date.now() + 60000).toISOString(),
-            },
-        }),
+        r.fulfill({ status: 204 }),
     );
     await page.route("**/api/public/guest-access/session", (r) =>
         r.fulfill({ status: 401, json: { code: "qr.token.revoked" } }),
@@ -37,6 +32,9 @@ for (const [status, code, message] of [
                 json: { code },
             }),
         );
+        await page.route("**/api/public/guest-access/session", (route) =>
+            route.fulfill({ status: 401, json: { code: "qr.token.missing" } }),
+        );
         await page.goto("/guest/T04#j=single-use");
         await expect(page).toHaveURL(/\/guest\/T04$/);
         await expect(page.getByRole("status")).toContainText(message);
@@ -49,8 +47,39 @@ for (const [status, code, message] of [
 test("manager uploads a resized WebP and staff and guest menus render the published image", async ({
     page,
 }) => {
+    await verifyMenuImageUpload(page, "image/webp");
+});
+
+test("manager prepares and attaches a JPEG when R2 is configured", async ({
+    page,
+}) => {
+    await verifyMenuImageUpload(page, "image/jpeg");
+});
+
+async function verifyMenuImageUpload(
+    page: Page,
+    contentType: "image/webp" | "image/jpeg",
+) {
+    if (contentType === "image/jpeg") {
+        await page.addInitScript(() => {
+            const encode = HTMLCanvasElement.prototype.toBlob;
+            HTMLCanvasElement.prototype.toBlob = function (
+                callback,
+                type,
+                quality,
+            ) {
+                encode.call(
+                    this,
+                    callback,
+                    type === "image/webp" ? "image/png" : type,
+                    quality,
+                );
+            };
+        });
+    }
     const id = "12345678-1234-1234-1234-123456789abc",
-        key = "menu/" + id.replaceAll("-", "") + "/" + "a".repeat(64) + ".webp";
+        extension = contentType === "image/jpeg" ? ".jpg" : ".webp",
+        key = `menu/${id.replaceAll("-", "")}/${"a".repeat(64)}${extension}`;
     let saved: string | null = null,
         bytes: Buffer | null = null;
     await mockIdentity(page, {
@@ -91,21 +120,45 @@ test("manager uploads a resized WebP and staff and guest menus render the publis
         r.fulfill({ json: { businessDayId: "day", soldOut: [] } }),
     );
     await page.route("**/api/sales/portions", (r) => r.fulfill({ json: [] }));
-    await page.route("**/image/upload", (r) =>
+    await page.route("**/api/seating/board", (r) => r.fulfill({ json: [] }));
+    await page.route("**/api/sales/orders/**", (r) =>
         r.fulfill({
+            json: {
+                items: [
+                    {
+                        id: 1,
+                        code: "DH-IMAGE",
+                        businessDayId: "day",
+                        type: "MANG_DI",
+                        sessionId: null,
+                        customerName: "Ảnh thực đơn",
+                        batches: [],
+                    },
+                ],
+                total: 1,
+            },
+        }),
+    );
+    await page.route("**/image/upload", (r) => {
+        expect(r.request().postDataJSON().contentType).toBe(contentType);
+        return r.fulfill({
             json: {
                 uploadId: "temp",
                 uploadUrl: "https://test-bucket.example/upload",
             },
-        }),
-    );
+        });
+    });
     await page.route("https://test-bucket.example/upload", async (r) => {
         expect(await r.request().headerValue("authorization")).toBeNull();
-        expect(await r.request().headerValue("content-type")).toBe(
-            "image/webp",
-        );
+        expect(await r.request().headerValue("content-type")).toBe(contentType);
         bytes = r.request().postDataBuffer();
-        expect(bytes?.subarray(8, 12).toString()).toBe("WEBP");
+        if (contentType === "image/jpeg") {
+            expect(bytes?.subarray(0, 3)).toEqual(
+                Buffer.from([0xff, 0xd8, 0xff]),
+            );
+        } else {
+            expect(bytes?.subarray(8, 12).toString()).toBe("WEBP");
+        }
         return r.fulfill({
             status: 200,
             headers: { "Access-Control-Allow-Origin": "*" },
@@ -115,12 +168,13 @@ test("manager uploads a resized WebP and staff and guest menus render the publis
         expect(r.request().postDataJSON()).toEqual({
             uploadId: "temp",
             version: "AQ==",
+            contentType,
         });
         saved = key;
         return r.fulfill({ json: key });
     });
     await page.route("**/api/public/menu-images/**", (r) =>
-        r.fulfill({ contentType: "image/webp", body: bytes! }),
+        r.fulfill({ contentType, body: bytes! }),
     );
     await mockPublicMenu(page, () => saved);
     await page.goto("/menu");
@@ -135,7 +189,7 @@ test("manager uploads a resized WebP and staff and guest menus render the publis
         mimeType: "image/png",
         buffer: Buffer.from(png, "base64"),
     });
-    for (const path of ["/menu", "/orders", "/guest/T04"]) {
+    for (const path of ["/menu", "/orders?orderId=1", "/guest/T04"]) {
         if (path !== "/menu") await page.goto(path);
         const image = page
             .locator('img[src*="/api/public/menu-images/"]')
@@ -147,4 +201,4 @@ test("manager uploads a resized WebP and staff and guest menus render the publis
             )
             .toBe(960);
     }
-});
+}

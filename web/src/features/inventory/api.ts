@@ -27,13 +27,13 @@ async function send<T>(
 ): Promise<T> {
     const response = await request(path, { ...init, cache: "no-store" });
     if (!response.ok) {
-        const problem = await response.json().catch(() => ({}));
-        const code = problem.code ?? problem.title;
+        const problem = await response.json().catch(() => null);
+        const code = problem?.code ?? problem?.title;
         throw new Error(
             messages[code] ??
                 (response.status === 403
                     ? "Bạn không có quyền thực hiện thao tác kho này."
-                    : (code ?? "Không thể tải dữ liệu kho. Hãy thử lại.")),
+                    : "Chưa tải được dữ liệu kho. Vui lòng thử lại."),
         );
     }
     return response.json();

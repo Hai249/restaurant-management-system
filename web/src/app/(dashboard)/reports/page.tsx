@@ -4,9 +4,11 @@ import { displayDate, isoDate } from "@/lib/vietnam-date";
 import { localBusinessDate } from "@/features/sales-day/api";
 import Link from "next/link";
 import { useState } from "react";
+import { BarChart2 } from "lucide-react";
 import type { components } from "@/lib/api/generated";
 import { ReadState, useRead } from "@/features/management/api";
 import s from "@/features/management/management.module.css";
+import { ReportDetails } from "@/features/management/report-details";
 type Report = components["schemas"]["BusinessReport"];
 const money = (n: number | string) => Number(n).toLocaleString("vi-VN") + " đ";
 export default function Reports() {
@@ -15,6 +17,7 @@ export default function Reports() {
         [to, setTo] = useState(displayDate(today)),
         [range, setRange] = useState([today, today]);
     const [start, end] = range;
+    const [error, setError] = useState("");
     const result = useRead<Report>(
         start === end
             ? "/api/reporting/daily?date=" + start
@@ -24,16 +27,20 @@ export default function Reports() {
     return (
         <div className={s.page}>
             <header>
-                <h1>Báo cáo KD</h1>
+                <h1>Báo cáo kinh doanh</h1>
                 <Link href="/more">Về mục Thêm</Link>
             </header>
             <form
-                className={s.card}
+                className="space-y-3 border-y py-4"
                 onSubmit={(e) => {
                     e.preventDefault();
                     const first = isoDate(from),
                         last = isoDate(to);
-                    if (!first || !last || last < first) return;
+                    if (!first || !last || last < first) {
+                        setError("Ngày kết thúc phải từ ngày bắt đầu trở đi.");
+                        return;
+                    }
+                    setError("");
                     setRange([first, last]);
                     if (first === start && last === end) result.reload();
                 }}
@@ -52,13 +59,29 @@ export default function Reports() {
                     />
                     <button type="submit">Xem báo cáo</button>
                 </div>
+                {error && <p role="alert">{error}</p>}
+                <p className="text-sm text-muted-foreground">
+                    Kỳ đang xem {displayDate(start)} đến {displayDate(end)}
+                </p>
             </form>
             <ReadState {...result} />
             {r &&
                 (r.days.length === 0 ? (
-                    <p className={s.card}>
-                        Chưa có ngày đã chốt trong kỳ đã chọn.
-                    </p>
+                    <section
+                        className="space-y-4 py-12 text-center"
+                        aria-label="Báo cáo chưa có dữ liệu"
+                    >
+                        <BarChart2
+                            aria-hidden="true"
+                            className="mx-auto size-9 text-muted-foreground"
+                        />
+                        <h2>Chưa có ngày đã chốt trong kỳ đã chọn.</h2>
+                        <p className="text-sm text-muted-foreground">
+                            Chỉ tổng hợp doanh thu sau khi ngày bán đã chốt.
+                            Chưa có dữ liệu không có nghĩa là doanh thu bằng 0.
+                        </p>
+                        <Link href="/sales-day">Đến ngày bán</Link>
+                    </section>
                 ) : (
                     <>
                         <div className={s.cols}>
@@ -150,6 +173,7 @@ export default function Reports() {
                                 </table>
                             </div>
                         </section>
+                        <ReportDetails report={r} />
                     </>
                 ))}
         </div>

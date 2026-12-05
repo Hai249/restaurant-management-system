@@ -1,18 +1,15 @@
 "use client";
+import { ValidatedInput } from "@/components/ui/validated-control";
 import { Suspense, useState } from "react";
-import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { usePermissions } from "@/components/permission-provider";
 import { useAuth } from "@/components/auth/auth-provider";
-import { StaffOrders } from "@/features/orders/staff-orders";
+import { LiveOrders } from "@/features/orders/live-orders";
 import { RefundPanel } from "@/features/billing/refund-panel";
 import { IncidentPanel } from "@/features/kitchen/incident-panel";
 import { LiveQueryScope } from "@/lib/realtime/live-query";
 import { Button } from "@/components/ui/button";
-const ServiceView = dynamic(() => import("@/features/orders/service-view"), {
-    loading: () => <p role="status">Đang tải màn phục vụ…</p>,
-});
 function OrderRoute() {
     const params = useSearchParams();
     const { can } = usePermissions();
@@ -45,12 +42,7 @@ function OrderRoute() {
             </LiveQueryScope>
         );
     }
-    return can("sales.orders.manage") &&
-        (params.has("orderId") || params.get("view") === "service") ? (
-        <ServiceView />
-    ) : (
-        <StaffOrders />
-    );
+    return <LiveOrders key={params.toString()} />;
 }
 function OrderIncidents({ orderId }: { orderId?: string }) {
     const [input, setInput] = useState(orderId ?? "");
@@ -68,10 +60,11 @@ function OrderIncidents({ orderId }: { orderId?: string }) {
             >
                 <label className="grid gap-1">
                     Mã đơn hàng
-                    <input
+                    <ValidatedInput
                         className="min-h-11 rounded-md border bg-background px-3 py-2"
                         inputMode="numeric"
                         pattern="[1-9][0-9]*"
+                        title="Nhập mã đơn bằng số nguyên dương, không bắt đầu bằng 0."
                         maxLength={19}
                         value={input}
                         onChange={(event) => setInput(event.target.value)}

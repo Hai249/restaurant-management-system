@@ -50,3 +50,18 @@ it("explains why an ingredient with stock cannot be archived", async () => {
         }),
     ).rejects.toThrow("Nguyên liệu còn tồn hoặc đã có phát sinh");
 });
+
+it("hides unknown server details while keeping the inventory error actionable", async () => {
+    const request = vi.fn().mockResolvedValue(
+        new Response(
+            JSON.stringify({
+                code: "SqlException",
+                title: "Private database connection details",
+            }),
+            { status: 503 },
+        ),
+    );
+    await expect(createInventoryApi(request).catalog()).rejects.toThrow(
+        "Chưa tải được dữ liệu kho. Vui lòng thử lại.",
+    );
+});

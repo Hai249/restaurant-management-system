@@ -7,8 +7,11 @@ using Restaurant.Modules.SalesDay.Contracts;
 namespace Restaurant.Modules.Sales.Application;
 
 public sealed record GuestSalesSession(Guid GrantId, long SessionId, Guid BusinessDayId, string TableLabel);
+public sealed record GuestBatchProgress(string Status, int Total, int Served, int Cancelled);
+
 public sealed record GuestBatchReceipt(string Id, string Status)
 {
+    public GuestBatchProgress? Progress { get; init; }
     public static GuestBatchReceipt From(long id, string status) => new(id.ToString(CultureInfo.InvariantCulture), status);
 }
 

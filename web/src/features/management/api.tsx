@@ -52,7 +52,10 @@ export function useRead<T>(url: string) {
     useEffect(() => {
         const c = new AbortController();
         request(url, { signal: c.signal })
-            .then((response) => response.json() as Promise<T>)
+            .then(async (response) => {
+                const body = await response.text();
+                return (body ? JSON.parse(body) : null) as T;
+            })
             .then(
                 (data) => {
                     if (!c.signal.aborted) setResult({ url, round, data });

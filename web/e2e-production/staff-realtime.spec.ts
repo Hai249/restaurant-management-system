@@ -59,6 +59,9 @@ test("two browsers see a transferred session, availability and portion changes w
                     "catalog.availability.manage",
                 ],
             });
+            await p.route("**/api/salesday/current", (route) =>
+                route.fulfill({ json: { id: "day", status: "DANG_BAN" } }),
+            );
             await p.route("**/api/seating/board", (route) =>
                 route.fulfill({
                     json: [
@@ -80,6 +83,24 @@ test("two browsers see a transferred session, availability and portion changes w
                             })),
                         },
                     ],
+                }),
+            );
+            await p.route("**/api/sales/orders/**", (route) =>
+                route.fulfill({
+                    json: {
+                        items: [
+                            {
+                                id: 7,
+                                code: "DH07",
+                                type: "TAI_BAN",
+                                sessionId: 42,
+                                businessDayId: "day",
+                                tableLabel: "Bàn 2",
+                                batches: [],
+                            },
+                        ],
+                        total: 1,
+                    },
                 }),
             );
             await p.route("**/api/seating/sessions/42/transfer", (route) => {
@@ -149,6 +170,9 @@ test("two browsers see a transferred session, availability and portion changes w
         const card = (p: Page, id: number) =>
             p.getByRole("article", { name: "Bàn " + id, exact: true });
         await expect(card(other, 1)).toContainText("Đang dùng");
+        await card(page, 1)
+            .getByText("Thao tác phiên", { exact: true })
+            .click();
         await card(page, 1).getByRole("button", { name: "Chuyển bàn" }).click();
         const dialog = page.getByRole("dialog");
         await dialog.getByLabel("Bàn đích").selectOption("2");
@@ -166,10 +190,12 @@ test("two browsers see a transferred session, availability and portion changes w
                 }),
             );
         });
-        await Promise.all([page.goto("/menu"), other.goto("/orders")]);
+        await Promise.all([
+            page.goto("/menu"),
+            other.goto("/orders?orderId=7"),
+        ]);
         const dish = other.getByRole("button", {
-            name: "Trà đào",
-            exact: true,
+            name: /Trà đào.*Bar/,
         });
         await expect(dish).toBeEnabled();
         const saleSwitch = page.getByRole("switch", { name: "Bán Trà đào" });
@@ -187,6 +213,13 @@ test("two browsers see a transferred session, availability and portion changes w
             await expect(dish).toBeEnabled({ timeout: 2000 });
         });
         await page.goto("/orders");
+        await Promise.all(
+            [page, other].map((p) =>
+                p
+                    .getByRole("button", { name: "Chờ xác nhận", exact: true })
+                    .click(),
+            ),
+        );
         const live = (p: Page) =>
             p.getByRole("region", { name: "Phần món trên đơn đang mở" });
         await live(page).getByRole("button", { name: "Sửa ghi chú" }).click();

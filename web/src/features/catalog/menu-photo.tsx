@@ -1,14 +1,20 @@
 import Image from "next/image";
+import { UtensilsCrossed } from "lucide-react";
 import { useState } from "react";
 import { authFetch } from "@/lib/auth/auth-client";
 import type { MenuItem } from "./api";
 import styles from "./catalog.module.css";
 
 export function MenuPhoto({ objectKey }: { objectKey?: string | null }) {
-    const match = /^menu\/([a-f0-9]{32})\/([a-f0-9]{64}\.webp)$/.exec(
+    const match = /^menu\/([a-f0-9]{32})\/([a-f0-9]{64}\.(?:webp|jpg))$/.exec(
         objectKey ?? "",
     );
-    if (!match) return null;
+    if (!match)
+        return (
+            <span className="menu-photo-empty" aria-hidden="true">
+                <UtensilsCrossed size={28} />
+            </span>
+        );
     return (
         <Image
             unoptimized
@@ -22,33 +28,62 @@ export function MenuPhoto({ objectKey }: { objectKey?: string | null }) {
     );
 }
 
+const maxThumbnailBytes = 1024 * 1024;
+
+async function encodeThumbnail(
+    canvas: HTMLCanvasElement,
+    contentType: "image/webp" | "image/jpeg",
+    quality: number,
+) {
+    const blob = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob(resolve, contentType, quality),
+    );
+    return blob?.type === contentType && blob.size <= maxThumbnailBytes
+        ? blob
+        : null;
+}
+
 async function thumbnail(file: File): Promise<Blob> {
     if (
         !["image/jpeg", "image/png", "image/webp"].includes(file.type) ||
         file.size > 10 * 1024 * 1024
     )
         throw Error("Chọn ảnh JPEG, PNG hoặc WebP dưới 10 MB.");
-    const bitmap = await createImageBitmap(file);
+    const url = URL.createObjectURL(file);
     try {
-        const scale = Math.min(1, 960 / Math.max(bitmap.width, bitmap.height));
+        const image = document.createElement("img");
+        image.src = url;
+        await image.decode().catch(() => {
+            throw Error(
+                "Không đọc được ảnh. Hãy chọn tệp JPEG, PNG hoặc WebP.",
+            );
+        });
+        const scale = Math.min(
+            1,
+            960 / Math.max(image.naturalWidth, image.naturalHeight),
+        );
         const canvas = document.createElement("canvas");
-        canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-        canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-        canvas
-            .getContext("2d")!
-            .drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-        return await new Promise((resolve, reject) =>
-            canvas.toBlob(
-                (blob) =>
-                    blob?.type === "image/webp" && blob.size <= 1048576
-                        ? resolve(blob)
-                        : reject(Error("Không thể tối ưu ảnh này.")),
-                "image/webp",
-                0.82,
-            ),
+        canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+        canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+        const context = canvas.getContext("2d");
+        if (!context) throw Error("Không thể mở trình xử lý ảnh.");
+        context.drawImage(image, 0, 0, canvas.width, canvas.height);
+        const webp = await encodeThumbnail(canvas, "image/webp", 0.82);
+        if (webp) return webp;
+
+        // Safari can return PNG for a WebP request. JPEG also needs an opaque background.
+        context.globalCompositeOperation = "destination-over";
+        context.fillStyle = "#fff";
+        context.fillRect(0, 0, canvas.width, canvas.height);
+        const jpeg =
+            (await encodeThumbnail(canvas, "image/jpeg", 0.82)) ??
+            (await encodeThumbnail(canvas, "image/jpeg", 0.65));
+        if (jpeg) return jpeg;
+        throw Error(
+            "Không thể tối ưu ảnh này. Hãy chọn ảnh có kích thước nhỏ hơn.",
         );
     } finally {
-        bitmap.close();
+        URL.revokeObjectURL(url);
     }
 }
 export function PhotoUpload({
@@ -70,25 +105,36 @@ export function PhotoUpload({
             const signed = await authFetch(path + "/upload", {
                 method: "POST",
                 headers,
-                body: JSON.stringify({ bytes: blob.size }),
+                body: JSON.stringify({
+                    bytes: blob.size,
+                    contentType: blob.type,
+                }),
             });
-            if (!signed.ok)
+            if (!signed.ok) {
+                const problem = await signed.json().catch(() => null);
+                if (problem?.code === "catalog.image.unconfigured")
+                    throw Error("Kho ảnh Cloudflare R2 chưa được cấu hình.");
                 throw Error(
-                    "Không thể cấp URL tải ảnh. Kiểm tra quyền và cấu hình R2.",
+                    "Không thể bắt đầu tải ảnh. Kiểm tra quyền rồi thử lại.",
                 );
+            }
             const { uploadId, uploadUrl } = await signed.json();
             const put = await fetch(uploadUrl, {
                 method: "PUT",
                 credentials: "omit",
                 referrerPolicy: "no-referrer",
-                headers: { "Content-Type": "image/webp" },
+                headers: { "Content-Type": blob.type },
                 body: blob,
             });
             if (!put.ok) throw Error("Tải lên R2 thất bại. Hãy chọn lại ảnh.");
             const attach = await authFetch(path, {
                 method: "PUT",
                 headers,
-                body: JSON.stringify({ uploadId, version: item.version }),
+                body: JSON.stringify({
+                    uploadId,
+                    version: item.version,
+                    contentType: blob.type,
+                }),
             });
             if (attach.status === 409) {
                 await refresh();

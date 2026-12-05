@@ -23,6 +23,7 @@ export function VietnamDateField({
         input = useRef<HTMLInputElement>(null);
     const [month, setMonth] = useState(() => localBusinessDate().slice(0, 7));
     const selected = isoDate(value);
+    const [touched, setTouched] = useState(false);
     const message = !selected
         ? "Nhập ngày hợp lệ theo dạng ngày/tháng/năm (dd/MM/yyyy)."
         : min && selected < min
@@ -52,10 +53,19 @@ export function VietnamDateField({
                     disabled={disabled}
                     value={value}
                     required
+                    onBlur={() => setTouched(true)}
+                    onInvalid={() => setTouched(true)}
+                    aria-invalid={touched && !!message}
+                    aria-describedby={
+                        touched && message ? id + "-error" : undefined
+                    }
                     placeholder="dd/MM/yyyy"
                     maxLength={10}
                     autoComplete="off"
-                    onChange={(e) => onChange(e.target.value)}
+                    onChange={(e) => {
+                        setTouched(true);
+                        onChange(e.target.value);
+                    }}
                 />
                 <button
                     className={s.trigger}
@@ -68,6 +78,11 @@ export function VietnamDateField({
                     <CalendarDays size={17} />
                 </button>
             </div>
+            {touched && message && (
+                <small id={id + "-error"} role="alert" className="text-red-700">
+                    {message}
+                </small>
+            )}
             <dialog
                 ref={dialog}
                 aria-label={"Chọn ngày: " + label}

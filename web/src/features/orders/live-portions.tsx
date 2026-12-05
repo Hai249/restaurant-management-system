@@ -1,3 +1,4 @@
+import { ValidatedInput } from "@/components/ui/validated-control";
 import { useState } from "react";
 import { ClipboardList, PencilLine, X } from "lucide-react";
 import styles from "./orders.module.css";
@@ -7,7 +8,7 @@ import { liveInterval } from "@/lib/realtime/live-query";
 import type { components } from "@/lib/api/generated";
 
 type Portion = components["schemas"]["StaffPortion"];
-export function LivePortions() {
+export function LivePortions({ orderCode }: { orderCode?: string } = {}) {
     const portions = useQuery({
         queryKey: ["sales", "portions"],
         queryFn: async ({ signal }): Promise<Portion[]> => {
@@ -65,7 +66,10 @@ export function LivePortions() {
         setValue(cancel ? "" : (row.note ?? ""));
         change.reset();
     }
-    const current = portions.data?.find((p) => p.id === editor?.row.id);
+    const visible = portions.data?.filter(
+        (portion) => orderCode === undefined || portion.orderCode === orderCode,
+    );
+    const current = visible?.find((p) => p.id === editor?.row.id);
     return (
         <section
             aria-label="Phần món trên đơn đang mở"
@@ -78,8 +82,8 @@ export function LivePortions() {
             {portions.isError && (
                 <p role="alert">Không thể tải phần món trên máy chủ.</p>
             )}
-            {portions.data?.length === 0 && <p>Chưa có phần món.</p>}
-            {portions.data?.map((row) => (
+            {visible?.length === 0 && <p>Chưa có phần món.</p>}
+            {visible?.map((row) => (
                 <div key={row.id} className={styles.portion}>
                     <span className={styles.code}>{row.orderCode}</span>
                     <div className={styles.portionInfo}>
@@ -117,7 +121,7 @@ export function LivePortions() {
                     )}
                 </div>
             ))}
-            {editor && (
+            {editor && current && (
                 <form
                     className={styles.editForm}
                     onSubmit={(e) => {
@@ -131,7 +135,7 @@ export function LivePortions() {
                 >
                     <label>
                         {editor.cancel ? "Lý do hủy" : "Ghi chú chế biến"}{" "}
-                        <input
+                        <ValidatedInput
                             value={value}
                             maxLength={editor.cancel ? 512 : 2000}
                             onChange={(e) => setValue(e.target.value)}

@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { usePermissions } from "@/components/permission-provider";
+import { Button } from "@/components/ui/button";
 import {
     catalogApi,
     describeCatalogError,
@@ -44,6 +45,23 @@ export function CatalogScreen() {
     async function save(change: CatalogChange, context: Editor) {
         const result = await catalogApi.apply(change);
         setEditor(null);
+        if (context.kind === "archiveItem") {
+            setSelected("");
+            setMenu(
+                (current) =>
+                    current && {
+                        ...current,
+                        items: current.items.map((item) =>
+                            item.id === context.existing.id
+                                ? { ...item, active: false }
+                                : item,
+                        ),
+                    },
+            );
+            setNotice("Đã xóa món khỏi thực đơn bán hàng.");
+            await load();
+            return;
+        }
         if (context.kind === "item" && result.id) setSelected(result.id);
         if (context.kind === "optionGroup" && result.id)
             setOptionSelected(result.id);
@@ -71,9 +89,7 @@ export function CatalogScreen() {
         <section className={styles.page}>
             <header className={styles.header}>
                 <div>
-                    <p className={styles.eyebrow}>THỰC ĐƠN NHÀ HÀNG</p>
-                    <h1>QL món ăn</h1>
-                    <p>Quản lý món, giá bán, biến thể và topping.</p>
+                    <h1>{manage ? "Thực đơn" : "Trạng thái món"}</h1>
                 </div>
                 <button
                     className={styles.secondary}
@@ -83,7 +99,10 @@ export function CatalogScreen() {
                 </button>
             </header>
             <nav className={styles.tabs} aria-label="Danh mục thực đơn">
-                {["Món ăn", "Nhóm món", "Tùy chọn & topping"].map((t) => (
+                {(manage
+                    ? ["Món ăn", "Nhóm món", "Tùy chọn & topping"]
+                    : ["Món ăn"]
+                ).map((t) => (
                     <button
                         key={t}
                         aria-pressed={tab === t}
@@ -153,10 +172,30 @@ export function CatalogScreen() {
                                 <article className={styles.detail}>
                                     <div className={styles.toolbar}>
                                         <h2>{item.name}</h2>
-                                        {edit(
-                                            { kind: "item", existing: item },
-                                            "Sửa món",
-                                        )}
+                                        <div className="flex flex-wrap gap-2">
+                                            {edit(
+                                                {
+                                                    kind: "item",
+                                                    existing: item,
+                                                },
+                                                "Sửa món",
+                                            )}
+                                            {manage && item.active && (
+                                                <Button
+                                                    type="button"
+                                                    variant="outline"
+                                                    className="text-danger"
+                                                    onClick={() =>
+                                                        setEditor({
+                                                            kind: "archiveItem",
+                                                            existing: item,
+                                                        })
+                                                    }
+                                                >
+                                                    Xóa món
+                                                </Button>
+                                            )}
+                                        </div>
                                     </div>
                                     <p>Mã: {item.code}</p>
                                     <div className={styles.toolbar}>

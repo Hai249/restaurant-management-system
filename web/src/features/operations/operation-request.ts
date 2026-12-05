@@ -1,10 +1,20 @@
+import { createRequestKey } from "@/lib/request-key";
 import { useRef } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { authFetch } from "@/lib/auth/auth-client";
 
 const errors: Record<string, string> = {
     "salesday.day.not_open": "Ngày bán chưa mở hoặc đang chờ chốt.",
-    "billing.invoice.not_found": "Chưa tìm thấy hóa đơn của đơn hàng này.",
+    "billing.invoice.not_found":
+        "Chưa tìm thấy hóa đơn. Hãy kiểm tra mã đơn hoặc số hóa đơn.",
+    "inventory.reference.not_found":
+        "Không tìm thấy dữ liệu kho được chọn. Hãy tải lại danh mục.",
+    "inventory.input.invalid":
+        "Thông tin kho không hợp lệ. Hãy kiểm tra lại các giá trị đã nhập.",
+    "inventory.write.conflict":
+        "Dữ liệu kho đã thay đổi. Hãy tải lại trước khi lưu.",
+    "inventory.purchase.invalid_transition":
+        "Chỉ có thể cập nhật phiếu nhập ở trạng thái nháp.",
     "billing.refund.invalid_transition":
         "Trạng thái hoàn tiền đã thay đổi. Hãy tải lại.",
     "billing.amount.exceeds_available": "Số tiền vượt quá mức có thể hoàn.",
@@ -58,6 +68,7 @@ type Command = {
     path: string;
     body: Record<string, unknown>;
     keyInBody?: boolean;
+    method?: "POST" | "PUT";
 };
 
 export function useOperationCommand(
@@ -67,16 +78,20 @@ export function useOperationCommand(
     const inFlight = useRef(false);
     const requests = useRef(new Map<string, string>());
     return useMutation({
-        mutationFn: async ({ path, body, keyInBody }: Command) => {
+        mutationFn: async ({
+            path,
+            body,
+            keyInBody,
+            method = "POST",
+        }: Command) => {
             if (inFlight.current) return false;
             inFlight.current = true;
-            const fingerprint = JSON.stringify([path, body]);
-            const key =
-                requests.current.get(fingerprint) ?? crypto.randomUUID();
+            const fingerprint = JSON.stringify([method, path, body]);
+            const key = requests.current.get(fingerprint) ?? createRequestKey();
             requests.current.set(fingerprint, key);
             try {
                 await send(path, {
-                    method: "POST",
+                    method,
                     headers: {
                         "Content-Type": "application/json",
                         ...(keyInBody ? {} : { "Idempotency-Key": key }),

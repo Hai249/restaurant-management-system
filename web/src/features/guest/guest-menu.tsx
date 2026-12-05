@@ -4,17 +4,55 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Plus, Minus, User } from "lucide-react";
 import { MenuPhoto } from "@/features/catalog/menu-photo";
-import { GuestAccessStatus } from "./guest-access";
+import { useGuestAccess } from "./guest-access";
+import {
+    guestHeaders,
+    readGuestStorage,
+    writeGuestStorage,
+} from "./guest-storage";
 import { GuestCheckout } from "./guest-checkout";
 import { cn } from "@/lib/utils";
 
 import type { components } from "@/lib/api/generated";
 type PublicMenu = components["schemas"]["PublicMenu"];
+type Cart = Record<string, { quantity: number; note: string }>;
+type Options = Record<string, string[]>;
+
 export function GuestMenu({ tableCode }: { tableCode: string }) {
+    const session = useGuestAccess(tableCode);
+    return (
+        <GuestMenuContent
+            key={session.access?.grantId ?? tableCode}
+            tableCode={tableCode}
+            {...session}
+        />
+    );
+}
+
+function GuestMenuContent({
+    tableCode,
+    access,
+    message,
+    pending,
+}: { tableCode: string } & ReturnType<typeof useGuestAccess>) {
     const [sending, setSending] = useState(false);
-    const [token, setToken] = useState<string | null>(null);
-    const [menuToken, setMenuToken] = useState<string | null>(null);
-    const [selected, setSelected] = useState<Record<string, string[]>>({});
+    const [search, setSearch] = useState("");
+    const cartKey = access ? "guest-cart:" + access.grantId : null;
+    const [draft] = useState(() =>
+        cartKey
+            ? readGuestStorage<{ cart: Cart; selected: Options }>(cartKey)
+            : null,
+    );
+    const [cart, setCart] = useState<Cart>(draft?.cart ?? {});
+    const [selected, setSelected] = useState<Options>(draft?.selected ?? {});
+    useEffect(() => {
+        if (cartKey)
+            writeGuestStorage(
+                cartKey,
+                Object.keys(cart).length ? { cart, selected } : null,
+            );
+    }, [cartKey, cart, selected]);
+    const client = access?.connected ? access.client : null;
     const [menu, setMenu] = useState<PublicMenu | null>(null),
         [error, fail] = useState(""),
         [attempt, retry] = useState(0);
@@ -23,11 +61,9 @@ export function GuestMenu({ tableCode }: { tableCode: string }) {
         async function load() {
             try {
                 const res = await fetch("/api/public/menu", {
-                    headers: menuToken
-                        ? { Authorization: "Guest " + menuToken }
-                        : undefined,
+                    headers: client ? guestHeaders(client) : undefined,
                     signal: c.signal,
-                    credentials: "omit",
+                    credentials: "same-origin",
                     cache: "no-store",
                 });
                 if (res.status === 429)
@@ -54,7 +90,7 @@ export function GuestMenu({ tableCode }: { tableCode: string }) {
         }
         void load();
         return () => c.abort();
-    }, [attempt, menuToken]);
+    }, [attempt, client]);
     const menuItems =
         menu?.groups.flatMap((g) =>
             g.items.flatMap((i) =>
@@ -69,17 +105,18 @@ export function GuestMenu({ tableCode }: { tableCode: string }) {
                 })),
             ),
         ) ?? [];
-    const [cart, setCart] = useState<
-        Record<string, { quantity: number; note: string }>
-    >({});
     const [activeCategory, setActiveCategory] = useState("ALL");
     const categories = [
         { key: "ALL", label: "Tất cả" },
         ...(menu?.groups.map((g) => ({ key: g.id, label: g.name })) ?? []),
     ];
     const filteredDishes = menuItems.filter((dish) => {
-        if (activeCategory === "ALL") return true;
-        return dish.category === activeCategory;
+        return (
+            (activeCategory === "ALL" || dish.category === activeCategory) &&
+            dish.name
+                .toLocaleLowerCase("vi")
+                .includes(search.toLocaleLowerCase("vi"))
+        );
     });
 
     const cartItemsCount = Object.values(cart).reduce(
@@ -135,12 +172,12 @@ export function GuestMenu({ tableCode }: { tableCode: string }) {
     };
 
     return (
-        <main className="relative mx-auto min-h-dvh w-full max-w-7xl bg-slate-50 pb-[calc(7rem+env(safe-area-inset-bottom))] text-slate-800">
+        <main className="guest-workspace relative mx-auto min-h-dvh w-full max-w-7xl bg-slate-50 pb-[calc(7rem+env(safe-area-inset-bottom))] text-slate-800">
             <h1 className="sr-only">Thực đơn tại bàn {tableCode}</h1>
             {/* Top Banner: QR Table Identity */}
             <div className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200 px-4 py-3 flex items-center justify-between">
                 <div className="flex items-center gap-2.5">
-                    <div className="size-9 rounded-xl bg-red-700 text-white flex items-center justify-center font-black text-sm shadow-md shadow-red-200">
+                    <div className="size-9 rounded-xl bg-primary text-white flex items-center justify-center font-black text-sm shadow-md shadow-teal-100">
                         R
                     </div>
                     <div>
@@ -157,6 +194,7 @@ export function GuestMenu({ tableCode }: { tableCode: string }) {
 
                 <Link
                     href="/login"
+                    prefetch={false}
                     className="text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold px-2.5 py-1.5 rounded-xl transition-colors flex items-center gap-1"
                 >
                     <User size={13} />
@@ -165,11 +203,9 @@ export function GuestMenu({ tableCode }: { tableCode: string }) {
             </div>
 
             <div className="px-4 pt-3">
-                <GuestAccessStatus
-                    tableCode={tableCode}
-                    onToken={setToken}
-                    onAccessToken={setMenuToken}
-                />
+                <p role="status" className="text-xs">
+                    {message}
+                </p>
                 {error && (
                     <p role="alert">
                         {error}{" "}
@@ -187,6 +223,19 @@ export function GuestMenu({ tableCode }: { tableCode: string }) {
                     </p>
                 )}
             </div>
+            <div className="guest-intro">
+                <p className="workspace-kicker">THỰC ĐƠN TẠI BÀN</p>
+                <h2>Hôm nay bạn muốn dùng gì?</h2>
+                <label className="guest-search">
+                    <span>Tìm món</span>
+                    <input
+                        type="search"
+                        placeholder="Tìm tên món hoặc đồ uống…"
+                        value={search}
+                        onChange={(event) => setSearch(event.target.value)}
+                    />
+                </label>
+            </div>
             {/* Category Pills */}
             <div className="sticky top-[61px] z-20 flex items-center gap-2 overflow-x-auto border-b bg-card px-4 py-2.5 [&>button]:min-h-11 [&>button]:shrink-0">
                 {categories.map((cat) => (
@@ -197,7 +246,7 @@ export function GuestMenu({ tableCode }: { tableCode: string }) {
                         className={cn(
                             "px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-colors",
                             activeCategory === cat.key
-                                ? "bg-red-700 text-white shadow-sm"
+                                ? "bg-primary text-white shadow-sm"
                                 : "bg-slate-100 text-slate-600 hover:bg-slate-200",
                         )}
                     >
@@ -209,7 +258,7 @@ export function GuestMenu({ tableCode }: { tableCode: string }) {
             {/* Menu List */}
             <section aria-label="Thực đơn">
                 <fieldset
-                    disabled={sending}
+                    disabled={sending || pending}
                     aria-label="Thực đơn"
                     className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-3 lg:gap-5"
                 >
@@ -217,82 +266,101 @@ export function GuestMenu({ tableCode }: { tableCode: string }) {
                         const cartItem = cart[dish.id];
 
                         return (
-                            <article
-                                key={dish.id}
-                                className="p-3 rounded-2xl border bg-white border-slate-200 flex items-center justify-between gap-3 shadow-xs"
-                            >
+                            <article key={dish.id} className="guest-dish">
                                 <MenuPhoto objectKey={dish.imageObjectKey} />
-                                <div className="min-w-0 flex-1 space-y-1">
+                                <div className="guest-dish-body min-w-0 flex-1 space-y-1">
                                     <div className="flex items-center gap-1.5">
                                         <h2 className="font-bold text-sm text-slate-900 leading-tight">
                                             {dish.name}
                                         </h2>
                                     </div>
-                                    <p className="text-xs font-semibold text-red-600">
+                                    <p className="guest-price">
                                         {dish.price.toLocaleString("vi-VN")} đ
                                     </p>
-                                    {dish.optionGroups.map((g) => (
-                                        <details key={g.id}>
-                                            <summary>
-                                                {g.name} (chọn {g.min}–{g.max})
-                                            </summary>
-                                            {g.options.map((o) => (
-                                                <label
-                                                    key={o.id}
-                                                    className="block"
-                                                >
-                                                    <input
-                                                        type="checkbox"
-                                                        checked={
-                                                            !!selected[
-                                                                dish.id
-                                                            ]?.includes(o.id)
-                                                        }
-                                                        onChange={(e) => {
-                                                            const checked =
-                                                                e.target
-                                                                    .checked;
-                                                            setSelected(
-                                                                (prev) => ({
-                                                                    ...prev,
-                                                                    [dish.id]:
-                                                                        checked
-                                                                            ? [
-                                                                                  ...(prev[
-                                                                                      dish
-                                                                                          .id
-                                                                                  ] ??
-                                                                                      []),
-                                                                                  o.id,
-                                                                              ]
-                                                                            : (
-                                                                                  prev[
-                                                                                      dish
-                                                                                          .id
-                                                                                  ] ??
-                                                                                  []
-                                                                              ).filter(
-                                                                                  (
-                                                                                      id,
-                                                                                  ) =>
-                                                                                      id !==
+                                    {dish.optionGroups.map((g) => {
+                                        const count = g.options.filter((o) =>
+                                            selected[dish.id]?.includes(o.id),
+                                        ).length;
+                                        const invalid =
+                                            (cartItem || selected[dish.id]) &&
+                                            (count < Number(g.min) ||
+                                                count > Number(g.max));
+                                        return (
+                                            <details key={g.id}>
+                                                <summary>
+                                                    {g.name} (chọn {g.min}–
+                                                    {g.max})
+                                                    {invalid && (
+                                                        <small
+                                                            role="alert"
+                                                            className="block text-red-700"
+                                                        >
+                                                            Đã chọn {count}. Hãy
+                                                            chọn từ {g.min} đến{" "}
+                                                            {g.max} mục.
+                                                        </small>
+                                                    )}
+                                                </summary>
+                                                {g.options.map((o) => (
+                                                    <label
+                                                        key={o.id}
+                                                        className="block"
+                                                    >
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={
+                                                                !!selected[
+                                                                    dish.id
+                                                                ]?.includes(
+                                                                    o.id,
+                                                                )
+                                                            }
+                                                            onChange={(e) => {
+                                                                const checked =
+                                                                    e.target
+                                                                        .checked;
+                                                                setSelected(
+                                                                    (prev) => ({
+                                                                        ...prev,
+                                                                        [dish.id]:
+                                                                            checked
+                                                                                ? [
+                                                                                      ...(prev[
+                                                                                          dish
+                                                                                              .id
+                                                                                      ] ??
+                                                                                          []),
                                                                                       o.id,
-                                                                              ),
-                                                                }),
-                                                            );
-                                                        }}
-                                                    />
-                                                    {o.name} ·{" "}
-                                                    {Number(
-                                                        o.extraPrice,
-                                                    ).toLocaleString(
-                                                        "vi-VN",
-                                                    )}{" "}
-                                                    đ
-                                                </label>
-                                            ))}
-                                        </details>
-                                    ))}
+                                                                                  ]
+                                                                                : (
+                                                                                      prev[
+                                                                                          dish
+                                                                                              .id
+                                                                                      ] ??
+                                                                                      []
+                                                                                  ).filter(
+                                                                                      (
+                                                                                          id,
+                                                                                      ) =>
+                                                                                          id !==
+                                                                                          o.id,
+                                                                                  ),
+                                                                    }),
+                                                                );
+                                                            }}
+                                                        />
+                                                        {o.name} ·{" "}
+                                                        {Number(
+                                                            o.extraPrice,
+                                                        ).toLocaleString(
+                                                            "vi-VN",
+                                                        )}{" "}
+                                                        đ
+                                                    </label>
+                                                ))}
+                                            </details>
+                                        );
+                                    })}
 
                                     {/* Dish Note input if in cart */}
                                     {cartItem && (
@@ -314,7 +382,7 @@ export function GuestMenu({ tableCode }: { tableCode: string }) {
                                                         },
                                                     }))
                                                 }
-                                                className="w-full text-xs px-2.5 py-1 bg-slate-50 border rounded-lg focus:outline-none focus:ring-1 focus:ring-red-500"
+                                                className="w-full text-xs px-2.5 py-1 bg-slate-50 border rounded-lg focus:outline-none focus:ring-1 focus:ring-teal-600"
                                             />
                                         </div>
                                     )}
@@ -323,7 +391,7 @@ export function GuestMenu({ tableCode }: { tableCode: string }) {
                                 {/* Add / Quantity Controls */}
                                 <div className="shrink-0">
                                     {cartItem ? (
-                                        <div className="flex items-center gap-2 bg-red-50 p-1 rounded-xl border border-red-200">
+                                        <div className="flex items-center gap-2 bg-teal-50 p-1 rounded-xl border border-teal-200">
                                             <button
                                                 onClick={() =>
                                                     handleRemoveFromCart(
@@ -333,11 +401,11 @@ export function GuestMenu({ tableCode }: { tableCode: string }) {
                                                 aria-label={
                                                     "Giảm số lượng " + dish.name
                                                 }
-                                                className="size-10 rounded-lg bg-white text-red-600 font-bold flex items-center justify-center shadow-xs hover:bg-red-100 transition-colors"
+                                                className="size-10 rounded-lg bg-white text-red-600 font-bold flex items-center justify-center shadow-xs hover:bg-teal-100 transition-colors"
                                             >
                                                 <Minus size={14} />
                                             </button>
-                                            <span className="w-5 text-center font-bold text-sm text-red-700">
+                                            <span className="w-5 text-center font-bold text-sm text-primary">
                                                 {cartItem.quantity}
                                             </span>
                                             <button
@@ -347,7 +415,7 @@ export function GuestMenu({ tableCode }: { tableCode: string }) {
                                                 aria-label={
                                                     "Tăng số lượng " + dish.name
                                                 }
-                                                className="size-10 rounded-lg bg-red-700 text-white font-bold flex items-center justify-center shadow-xs hover:bg-red-600 transition-colors"
+                                                className="size-10 rounded-lg bg-primary text-white font-bold flex items-center justify-center shadow-xs hover:bg-primary/90 transition-colors"
                                             >
                                                 <Plus size={14} />
                                             </button>
@@ -357,7 +425,7 @@ export function GuestMenu({ tableCode }: { tableCode: string }) {
                                             onClick={() =>
                                                 handleAddToCart(dish)
                                             }
-                                            className="flex items-center gap-1 bg-red-700 hover:bg-red-600 text-white text-xs font-bold px-3 py-2 rounded-xl shadow-sm transition-colors"
+                                            className="flex items-center gap-1 bg-primary hover:bg-primary/90 text-white text-xs font-bold px-3 py-2 rounded-xl shadow-sm transition-colors"
                                         >
                                             <Plus size={14} /> Chọn
                                         </button>
@@ -371,7 +439,8 @@ export function GuestMenu({ tableCode }: { tableCode: string }) {
 
             <GuestCheckout
                 onBusy={setSending}
-                token={token}
+                client={access?.canSubmit ? client : null}
+                grantId={access?.grantId ?? null}
                 count={cartItemsCount}
                 total={cartTotalPrice}
                 lines={menuItems
@@ -395,29 +464,31 @@ export function GuestMenu({ tableCode }: { tableCode: string }) {
                     ),
                 )}
                 onSent={() => {
+                    if (cartKey) writeGuestStorage(cartKey, null);
                     setCart({});
                     setSelected({});
                 }}
                 onSoldOut={() => retry((n) => n + 1)}
             />
-            {Object.keys(cart)
-                .filter((id) => !menuItems.some((d) => d.id === id))
-                .map((id) => (
-                    <p role="alert" key={id}>
-                        Một món trong giỏ đã ngừng bán.{" "}
-                        <button
-                            onClick={() =>
-                                setCart((prev) => {
-                                    const next = { ...prev };
-                                    delete next[id];
-                                    return next;
-                                })
-                            }
-                        >
-                            Bỏ món hết
-                        </button>
-                    </p>
-                ))}
+            {menu &&
+                Object.keys(cart)
+                    .filter((id) => !menuItems.some((d) => d.id === id))
+                    .map((id) => (
+                        <p role="alert" key={id}>
+                            Một món trong giỏ đã ngừng bán.{" "}
+                            <button
+                                onClick={() =>
+                                    setCart((prev) => {
+                                        const next = { ...prev };
+                                        delete next[id];
+                                        return next;
+                                    })
+                                }
+                            >
+                                Bỏ món hết
+                            </button>
+                        </p>
+                    ))}
         </main>
     );
 }

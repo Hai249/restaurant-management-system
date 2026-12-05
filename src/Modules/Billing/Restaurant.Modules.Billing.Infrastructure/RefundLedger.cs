@@ -42,6 +42,7 @@ public sealed partial class BillingLedger
             };
             db.Add(row);
             await db.SaveChangesAsync(ct);
+            await audit.AppendAsync("billing.refund.requested", "HoanTien", row.Id, actor, input.BusinessDayId, row.LyDo, ct);
             return new(row.Id);
         }, ct, allowClosed: true);
     }
@@ -83,8 +84,10 @@ public sealed partial class BillingLedger
             var reference = input.Reference?.Trim();
             if (reference?.Length > 150 || reference?.Any(c => c < 32 || c > 126) == true)
                 return new(null, Invalid);
-            if (next == "THANH_CONG" && row.PhuongThuc == "CHUYEN_KHOAN" &&
-                string.IsNullOrEmpty(reference) && string.IsNullOrWhiteSpace(row.MaChiTra))
+            // Older approvals could save a reference before the payout workflow started.
+            var payoutReference = row.TrangThai == "DA_DUYET" ? null : row.MaChiTra;
+            if (reference is { Length: > 0 }) payoutReference = reference;
+            if (next == "THANH_CONG" && row.PhuongThuc == "CHUYEN_KHOAN" && string.IsNullOrWhiteSpace(payoutReference))
                 return new(null, Invalid);
             row.TrangThai = next;
             if (action is RefundAction.Approve or RefundAction.Reject)
@@ -94,7 +97,7 @@ public sealed partial class BillingLedger
             else
             {
                 if (action is RefundAction.BeginPayout or RefundAction.Unknown or RefundAction.Success) row.NguoiChiId ??= actor;
-                if (reference is { Length: > 0 }) row.MaChiTra = reference;
+                row.MaChiTra = payoutReference;
             }
             if (next == "THANH_CONG")
             {
@@ -117,6 +120,7 @@ public sealed partial class BillingLedger
                     NguoiLapId = actor
                 });
             }
+            await audit.AppendAsync("billing.refund." + next.ToLowerInvariant(), "HoanTien", row.Id, actor, input.BusinessDayId, null, ct);
             return new(row.Id);
         }, ct, allowClosed: true);
     }
@@ -140,6 +144,7 @@ public sealed partial class BillingLedger
             };
             db.Add(row);
             await db.SaveChangesAsync(ct);
+            await audit.AppendAsync("billing.obligation.adjusted", "DieuChinhNghiaVu", row.Id, actor, input.BusinessDayId, row.LyDo, ct);
             return new(row.Id);
         }, ct, allowClosed: true);
     }

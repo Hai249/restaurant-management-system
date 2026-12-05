@@ -1,3 +1,5 @@
+import { ValidatedInput } from "@/components/ui/validated-control";
+import { createRequestKey } from "@/lib/request-key";
 import { displayDate } from "@/lib/vietnam-date";
 import { useState } from "react";
 import { ListOrdered } from "lucide-react";
@@ -91,7 +93,7 @@ function BatchDetail({
                                 if (editing) {
                                     const revised = {
                                         ...l,
-                                        id: crypto.randomUUID(),
+                                        id: createRequestKey(),
                                         quantity: count,
                                         cancelled: 0,
                                         cancelReason: undefined,
@@ -150,7 +152,7 @@ function BatchDetail({
                         >
                             <label>
                                 {editing ? "Số phần sửa" : "Số phần hủy"}
-                                <input
+                                <ValidatedInput
                                     type="number"
                                     min={1}
                                     max={l.quantity - (l.cancelled ?? 0)}
@@ -164,7 +166,7 @@ function BatchDetail({
                             {editing && (
                                 <label>
                                     Ghi chú chế biến{" "}
-                                    <input
+                                    <ValidatedInput
                                         maxLength={2000}
                                         value={note}
                                         onChange={(e) =>
@@ -176,7 +178,7 @@ function BatchDetail({
                             {(!editing || batch.status === "confirmed") && (
                                 <label>
                                     {editing ? "Lý do sửa" : "Lý do hủy"}
-                                    <input
+                                    <ValidatedInput
                                         required
                                         value={reason}
                                         onChange={(e) =>

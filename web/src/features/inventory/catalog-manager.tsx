@@ -2,6 +2,10 @@
 
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
+import {
+    ValidatedInput,
+    ValidatedSelect,
+} from "@/components/ui/validated-control";
 import { createInventoryApi, type InventoryCatalog } from "./api";
 
 const field = "min-h-11 w-full rounded-md border bg-background px-3 py-2";
@@ -21,11 +25,13 @@ export function InventoryCatalogManager({
     catalog,
     dayId,
     canManage,
+    allowCreate = true,
     onSaved,
 }: {
     catalog: InventoryCatalog;
     dayId: string | null;
     canManage: boolean;
+    allowCreate?: boolean;
     onSaved: () => Promise<unknown>;
 }) {
     const [section, setSection] = useState("ingredients");
@@ -117,7 +123,7 @@ export function InventoryCatalogManager({
                 <>
                     <div className="flex flex-wrap items-end justify-between gap-3">
                         <Field label="Trạng thái nguyên liệu">
-                            <select
+                            <ValidatedSelect
                                 className={field}
                                 value={filter}
                                 onChange={(e) => setFilter(e.target.value)}
@@ -125,9 +131,9 @@ export function InventoryCatalogManager({
                                 <option value="active">Đang dùng</option>
                                 <option value="archived">Ngừng dùng</option>
                                 <option value="all">Tất cả</option>
-                            </select>
+                            </ValidatedSelect>
                         </Field>
-                        {canManage && (
+                        {canManage && allowCreate && (
                             <Button
                                 disabled={busy || !dayId}
                                 onClick={() => {
@@ -258,7 +264,7 @@ export function InventoryCatalogManager({
             )}
             {section === "suppliers" && (
                 <>
-                    {canManage && (
+                    {canManage && allowCreate && (
                         <Button
                             disabled={busy}
                             onClick={() => {
@@ -407,7 +413,7 @@ function IngredientEditor({
             {...props}
         >
             <Field label="Mã nguyên liệu">
-                <input
+                <ValidatedInput
                     className={field}
                     name="code"
                     required
@@ -416,7 +422,7 @@ function IngredientEditor({
                 />
             </Field>
             <Field label="Tên nguyên liệu">
-                <input
+                <ValidatedInput
                     className={field}
                     name="name"
                     required
@@ -425,7 +431,7 @@ function IngredientEditor({
                 />
             </Field>
             <Field label="Đơn vị chuẩn">
-                <select
+                <ValidatedSelect
                     className={field}
                     name="unit"
                     required
@@ -437,10 +443,10 @@ function IngredientEditor({
                             {unit.ten} ({unit.ma})
                         </option>
                     ))}
-                </select>
+                </ValidatedSelect>
             </Field>
             <Field label="Chế độ theo dõi">
-                <select
+                <ValidatedSelect
                     className={field}
                     name="mode"
                     defaultValue={item?.cheDo ?? "THEO_DOI_TON"}
@@ -449,10 +455,10 @@ function IngredientEditor({
                     <option value="TINH_KHI_MUA">
                         Tính vào chi phí khi mua
                     </option>
-                </select>
+                </ValidatedSelect>
             </Field>
             <label className="flex min-h-11 items-center gap-2">
-                <input
+                <ValidatedInput
                     type="checkbox"
                     name="archived"
                     defaultChecked={item?.luuTru ?? false}
@@ -482,7 +488,7 @@ function SupplierEditor({
             {...props}
         >
             <Field label="Tên nhà cung cấp">
-                <input
+                <ValidatedInput
                     className={field}
                     name="name"
                     required
@@ -491,7 +497,7 @@ function SupplierEditor({
                 />
             </Field>
             <Field label="Số điện thoại">
-                <input
+                <ValidatedInput
                     className={field}
                     name="phone"
                     type="tel"
@@ -500,7 +506,7 @@ function SupplierEditor({
                 />
             </Field>
             <Field label="Địa chỉ">
-                <input
+                <ValidatedInput
                     className={field}
                     name="address"
                     maxLength={300}
@@ -508,7 +514,7 @@ function SupplierEditor({
                 />
             </Field>
             <label className="flex min-h-11 items-center gap-2">
-                <input
+                <ValidatedInput
                     type="checkbox"
                     name="active"
                     defaultChecked={item?.hoatDong ?? true}
@@ -558,7 +564,7 @@ function ConversionEditor({
             <h3 className="font-semibold">Cấu hình hệ số quy đổi</h3>
             <fieldset disabled={disabled} className="grid gap-3">
                 <Field label="Nguyên liệu quy đổi">
-                    <select
+                    <ValidatedSelect
                         className={field}
                         required
                         value={ingredient}
@@ -576,10 +582,10 @@ function ConversionEditor({
                                     {item.ten}
                                 </option>
                             ))}
-                    </select>
+                    </ValidatedSelect>
                 </Field>
                 <Field label="Đơn vị nhập">
-                    <select
+                    <ValidatedSelect
                         className={field}
                         required
                         value={unit}
@@ -600,7 +606,7 @@ function ConversionEditor({
                                 {item.ten}
                             </option>
                         ))}
-                    </select>
+                    </ValidatedSelect>
                 </Field>
                 {row && unit && (
                     <p>
@@ -612,7 +618,7 @@ function ConversionEditor({
                     </p>
                 )}
                 <Field label="Hệ số về đơn vị chuẩn">
-                    <input
+                    <ValidatedInput
                         className={field}
                         inputMode="decimal"
                         value={isBase ? "1" : factor}
