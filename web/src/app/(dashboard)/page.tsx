@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { usePermissions } from "@/components/permission-provider";
 import { canAccess } from "@/lib/auth/route-permissions";
+import { CurrentDayKpis } from "@/features/reporting/current-day-kpis";
 const moduleShortcuts = [
     {
         title: "Bàn",
@@ -81,6 +82,7 @@ export default function DashboardPage() {
     return (
         <div className="space-y-5">
             <h1 className="text-2xl font-bold">Hệ thống Quản lý Nhà hàng</h1>
+            <CurrentDayKpis />
             <section className="space-y-4">
                 <h2 className="text-lg font-bold text-gray-900">
                     Truy cập nhanh
