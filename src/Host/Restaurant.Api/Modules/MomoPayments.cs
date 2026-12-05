@@ -74,8 +74,21 @@ public sealed partial class MomoPayments(IConfiguration config, IHttpClientFacto
         var redirectUrl = config["Momo:RedirectUrl"];
         var orderInfo = $"Thanh toan hoa don {invoice}";
         var signature = Sign(FormattableString.Invariant($"accessKey={Access}&amount={amount}&extraData=&ipnUrl={ipnUrl}&orderId={orderId}&orderInfo={orderInfo}&partnerCode={Partner}&redirectUrl={redirectUrl}&requestId={orderId}&requestType=captureWallet"));
-        var response = await Post("create", new { partnerCode = Partner, orderId, requestId = orderId, amount,
-            orderInfo, redirectUrl, ipnUrl, requestType = "captureWallet", extraData = "", lang = "vi", autoCapture = true, signature }, ct);
+        var response = await Post("create", new
+        {
+            partnerCode = Partner,
+            orderId,
+            requestId = orderId,
+            amount,
+            orderInfo,
+            redirectUrl,
+            ipnUrl,
+            requestType = "captureWallet",
+            extraData = "",
+            lang = "vi",
+            autoCapture = true,
+            signature
+        }, ct);
         if (response is not { ResultCode: 0 } || response.OrderId != orderId || response.RequestId != orderId
             || response.PartnerCode != Partner || response.Amount != amount || !IsCheckoutUrl(response.PayUrl))
             return Problem("billing.momo.create_unconfirmed", 502);
