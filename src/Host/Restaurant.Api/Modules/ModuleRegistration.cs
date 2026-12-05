@@ -59,6 +59,7 @@ public static class ModuleRegistration
         services.AddSingleton<Restaurant.Shared.Contracts.IIntegrationEventHandler>(new AcknowledgedEventHandler("sales.portion.edited"));
         services.AddSingleton<Restaurant.Shared.Contracts.IIntegrationEventHandler>(new AcknowledgedEventHandler("salesday.day.closed"));
         services.AddBillingModule();
+        services.AddScoped<Restaurant.Modules.Billing.Application.IBillingAudit, BillingAudit>();
         services.AddHttpClient("MoMo");
         services.AddScoped<MomoPayments>();
         services.AddScoped<Restaurant.Modules.Billing.Application.ICloseOrder, OrderClosing>();

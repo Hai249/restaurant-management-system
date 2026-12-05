@@ -9,7 +9,7 @@ using Restaurant.Modules.Billing.Infrastructure.Persistence;
 
 namespace Restaurant.Modules.Billing.Infrastructure;
 
-public sealed partial class BillingLedger(BillingDbContext db, IBillingDayGate days, IConfiguration configuration) : IBillingLedger
+public sealed partial class BillingLedger(BillingDbContext db, IBillingDayGate days, IConfiguration configuration, IBillingAudit audit) : IBillingLedger
 {
     private const long MaxMoney = 999999999999999999L;
     private const string Invalid = "billing.input.invalid";
@@ -63,6 +63,7 @@ public sealed partial class BillingLedger(BillingDbContext db, IBillingDayGate d
             db.Add(payment);
             await db.SaveChangesAsync(ct);
             if (cash) await DocumentAsync(invoice, payment, actor, request.BusinessDayId, ct);
+            await audit.AppendAsync(cash ? "billing.cash.collected" : "billing.transfer.requested", "ThanhToan", payment.Id, actor, request.BusinessDayId, null, ct);
             return new(payment.Id);
         }, ct);
     }
@@ -82,6 +83,7 @@ public sealed partial class BillingLedger(BillingDbContext db, IBillingDayGate d
             payment.XacNhanLuc = confirm ? DateTime.UtcNow : null;
             await db.SaveChangesAsync(ct);
             if (confirm) await DocumentAsync(invoice, payment, actor, request.BusinessDayId, ct);
+            await audit.AppendAsync(confirm ? "billing.transfer.confirmed" : "billing.transfer.cancelled", "ThanhToan", payment.Id, actor, request.BusinessDayId, null, ct);
             return new(payment.Id);
         }, ct);
 
@@ -105,6 +107,7 @@ public sealed partial class BillingLedger(BillingDbContext db, IBillingDayGate d
             db.Add(waiver);
             await db.SaveChangesAsync(ct);
             await DocumentAsync(invoice, null, actor, request.BusinessDayId, ct);
+            await audit.AppendAsync("billing.waiver.approved", "MienThu", waiver.Id, actor, request.BusinessDayId, waiver.LyDo, ct);
             return new(waiver.Id);
         }, ct);
     }
