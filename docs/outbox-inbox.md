@@ -84,7 +84,7 @@ bằng migration của mình (Fulfillment: `InitialFulfillment`, HIE-3.4).
 - Một DI container chỉ resolve được **một** `IOutboxWriter`. Khi module thứ hai cần ghi sự kiện, tách interface
   theo module (không đổi hợp đồng `Shared.Contracts`) hoặc dùng keyed service.
 - Chưa có dọn dẹp bản ghi đã xử lý (retention), chưa có endpoint/giám sát bản ghi park, chưa kiểm thử tải.
-- Dispatcher vẫn tắt mặc định (`Outbox__Enabled=true` để bật). Mọi loại sự kiện mà module ghi vào Outbox đều phải có handler,
+- Dispatcher vẫn tắt mặc định trong code (`Outbox__Enabled=true` để bật); các file compose staging, demo và production đã bật sẵn. Mọi loại sự kiện mà module ghi vào Outbox đều phải có handler,
   nếu không bản ghi sẽ bị park. Danh sách hiện tại:
 
   | Sự kiện | Handler | Việc làm |
