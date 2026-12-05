@@ -4183,6 +4183,13 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "sourceModule",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
