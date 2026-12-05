@@ -68,6 +68,28 @@ export function createBillingApi(request: typeof authFetch = authFetch) {
                 "/api/billing/orders/" + id(orderId) + "/invoice",
             );
         },
+        momo(
+            invoiceId: number | string,
+            businessDayId: string,
+            amount: number,
+            key: string,
+        ) {
+            return json<{ payUrl: string }>(
+                request,
+                "/api/billing/invoices/" + id(invoiceId) + "/momo",
+                {
+                    method: "POST",
+                    headers: commandHeaders(key),
+                    body: JSON.stringify({ businessDayId, amount }),
+                },
+            );
+        },
+        momoLink(orderId: string) {
+            return json<{ payUrl: string | null }>(
+                request,
+                "/api/billing/momo/" + encodeURIComponent(orderId),
+            );
+        },
         collect(
             invoiceId: number | string,
             input: BillingPaymentInput,

@@ -6,6 +6,7 @@ import {
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
+import QRCode from "qrcode";
 import { Button } from "@/components/ui/button";
 import { usePermissions } from "@/components/permission-provider";
 import { MoneyInput, money } from "@/components/ops/controls";
@@ -61,6 +62,7 @@ function BillingWorkspace({
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState("");
     const [notice, setNotice] = useState("");
+    const [qr, setQr] = useState<{ order: string; image: string } | null>(null);
     async function write(
         operation: string,
         payload: unknown,
@@ -311,6 +313,47 @@ function BillingWorkspace({
                 </form>
             )}
             <section aria-label="Lịch sử thanh toán">
+                {can("billing.payments.collect") &&
+                    businessDayId &&
+                    available >= 1000 && (
+                        <Button
+                            variant="outline"
+                            disabled={busy}
+                            onClick={() => {
+                                const charge = amount ?? available;
+                                if (
+                                    charge < 1000 ||
+                                    charge > available ||
+                                    charge > 50000000
+                                ) {
+                                    setError(
+                                        "Số tiền MoMo phải từ 1.000 đến 50.000.000 đồng và nằm trong số còn được thu.",
+                                    );
+                                    return;
+                                }
+                                void write(
+                                    "momo",
+                                    [bill.id, businessDayId, charge],
+                                    async (key) => {
+                                        const { payUrl } = await api.momo(
+                                            bill.id,
+                                            businessDayId,
+                                            charge,
+                                            key,
+                                        );
+                                        setQr({
+                                            order: key.replaceAll("-", ""),
+                                            image: await QRCode.toDataURL(
+                                                payUrl,
+                                            ),
+                                        });
+                                    },
+                                );
+                            }}
+                        >
+                            Tạo QR MoMo · {money(amount ?? available)} VND
+                        </Button>
+                    )}
                 <h3 className="font-semibold">Lịch sử thanh toán</h3>
                 {bill.payments.length === 0 && <p>Chưa có khoản thu.</p>}
                 {bill.payments.map((payment) => (
@@ -330,6 +373,53 @@ function BillingWorkspace({
                                   ? "Chờ xác nhận"
                                   : "Đã hủy"}
                         </span>
+                        {payment.status === "CHO_XAC_NHAN" &&
+                            payment.bankReference?.startsWith("MoMo-") && (
+                                <div>
+                                    {qr?.order ===
+                                    payment.bankReference.slice(5) ? (
+                                        <img
+                                            width={220}
+                                            height={220}
+                                            src={qr.image}
+                                            alt={
+                                                "QR MoMo thanh toán " +
+                                                money(Number(payment.amount)) +
+                                                " VND"
+                                            }
+                                        />
+                                    ) : (
+                                        <Button
+                                            variant="outline"
+                                            onClick={async () => {
+                                                try {
+                                                    const order =
+                                                        payment.bankReference!.slice(
+                                                            5,
+                                                        );
+                                                    const { payUrl } =
+                                                        await api.momoLink(
+                                                            order,
+                                                        );
+                                                    if (!payUrl) throw Error();
+                                                    setQr({
+                                                        order,
+                                                        image: await QRCode.toDataURL(
+                                                            payUrl,
+                                                        ),
+                                                    });
+                                                } catch {
+                                                    setError(
+                                                        "Chưa lấy được QR MoMo. Hãy kiểm tra trạng thái giao dịch.",
+                                                    );
+                                                }
+                                            }}
+                                        >
+                                            Hiện QR MoMo
+                                        </Button>
+                                    )}
+                                </div>
+                            )}
                         {payment.status === "CHO_XAC_NHAN" &&
                             can("billing.payments.collect") &&
                             businessDayId && (
