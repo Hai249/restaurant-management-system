@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Restaurant.Modules.Billing.Domain;
 using Restaurant.Modules.Billing.Infrastructure.Persistence;
 using Restaurant.Modules.Reporting.Application;
+using Restaurant.Modules.SalesDay.Infrastructure.Persistence;
 using Xunit;
 
 namespace Restaurant.IntegrationTests;
@@ -77,5 +78,10 @@ public sealed class CurrentDayKpisSqlServerTests : DayLedgerSqlFixture
         Assert.Equal(20, current.Methods.Single(m => m.Method == "CHUYEN_KHOAN").Net);
         var closedReport = await p.GetRequiredService<IBusinessReports>().ReadAsync(current.BusinessDate, current.BusinessDate, default);
         Assert.Empty(closedReport.Days);
+        var days = p.GetRequiredService<SalesDayDbContext>();
+        await days.Days.Where(d => d.Id == day).ExecuteUpdateAsync(s => s.SetProperty(d => d.Status, "CHO_CHOT"));
+        Assert.Equal("CHO_CHOT", (await reader.ReadAsync(default))!.Status);
+        await days.Days.Where(d => d.Id == day).ExecuteUpdateAsync(s => s.SetProperty(d => d.Status, "DA_CHOT").SetProperty(d => d.ActiveSlot, (int?)null));
+        Assert.Null(await reader.ReadAsync(default));
     }
 }
