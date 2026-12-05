@@ -17,6 +17,7 @@ import {
 } from "@/features/operations/operation-request";
 import { refundActions, type RefundAction } from "./refund-actions";
 import { BillDocuments } from "./bill-documents";
+import { ObligationAdjustment } from "./obligation-adjustment";
 
 type Schema = components["schemas"];
 type Refund = Schema["RefundView"];
@@ -367,7 +368,16 @@ function RefundInvoice({ code }: { code: string }) {
                 </section>
             )}
             {invoice.data && !invoice.isError && (
-                <BillDocuments documents={invoice.data.documents} />
+                <>
+                    <ObligationAdjustment
+                        invoice={invoice.data}
+                        activeDayId={activeDayId}
+                        canAdjust={can("billing.waivers.approve")}
+                        busy={command.isPending || invoice.isError}
+                        refresh={invoice.refetch}
+                    />
+                    <BillDocuments documents={invoice.data.documents} />
+                </>
             )}
             {choice && (
                 <form

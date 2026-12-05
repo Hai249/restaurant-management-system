@@ -3546,6 +3546,7 @@ export interface components {
             waivers: components["schemas"]["BillWaiver"][];
             documents: components["schemas"]["BillDocument"][];
             paymentStatus?: null | string;
+            adjustments?: components["schemas"]["BillAdjustment"][];
         };
         MoneyResult: {
             /** Format: int64 */
@@ -4346,6 +4347,19 @@ export interface components {
         GuestBatchReceipt: {
             id: string;
             status: string;
+        };
+        BillAdjustment: {
+            /** Format: int64 */
+            id: number | string;
+            /** Format: double */
+            amount: number | string;
+            reason: string;
+            /** Format: uuid */
+            businessDayId: string;
+            /** Format: uuid */
+            approvedBy: string;
+            /** Format: date-time */
+            createdAt: string;
         };
     };
     responses: never;

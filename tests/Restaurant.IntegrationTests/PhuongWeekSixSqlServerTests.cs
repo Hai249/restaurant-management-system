@@ -69,7 +69,13 @@ public sealed class PhuongWeekSixSqlServerTests : DayLedgerSqlFixture
         Assert.Equal(40, bill.NetCollected);
         Assert.Single(bill.Documents, d => d.Kind == "PHIEU_HOAN");
         Assert.Null((await ledger.AdjustAsync(invoice.Id, new(next.Id, -60, "Commercial adjustment"), actor, Guid.NewGuid(), default)).Error);
-        Assert.Equal(0, (await ledger.FindAsync(invoice.Id, default))!.Due);
+        var adjustedBill = (await ledger.FindAsync(invoice.Id, default))!;
+        Assert.Equal(0, adjustedBill.Due);
+        var adjustment = Assert.Single(adjustedBill.Adjustments);
+        Assert.Equal(-60, adjustment.Amount);
+        Assert.Equal(actor, adjustment.ApprovedBy);
+        Assert.Equal(next.Id, adjustment.BusinessDayId);
+        Assert.Equal("Commercial adjustment", adjustment.Reason);
         Assert.Null((await p.GetRequiredService<IDayClosing>().ChangeAsync(next.Id, false, actor, Guid.NewGuid(), default)).Error);
         var second = await settlement.FinalizeAsync(next.Id, new(540, null, false, null), actor, Guid.NewGuid(), default);
         Assert.Null(second.Error);
