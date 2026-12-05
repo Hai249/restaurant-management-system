@@ -643,6 +643,7 @@ for (const width of [320, 390, 844, 1440]) {
                 ).toBeChecked();
             expect(
                 await page.evaluate(() => document.documentElement.scrollWidth),
+                `Horizontal overflow on ${path} at ${width}px`,
             ).toBeLessThanOrEqual(width);
             expect(
                 await page

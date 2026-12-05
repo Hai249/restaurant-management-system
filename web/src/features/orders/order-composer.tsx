@@ -80,7 +80,7 @@ export function OrderComposer({
                 <label className="grid gap-2 text-sm font-medium">
                     Tìm món
                     <input
-                        className="min-h-11 rounded-md border bg-background px-3"
+                        className="min-h-11 min-w-0 w-full rounded-md border bg-background px-3"
                         placeholder="Tên hoặc mã món"
                         value={search}
                         onChange={(event) => setSearch(event.target.value)}
@@ -206,11 +206,11 @@ export function OrderComposer({
                         }
                     }}
                 >
-                    <label className="grid gap-1 text-sm">
+                    <label className="grid min-w-0 gap-1 text-sm">
                         Món
                         <select
                             aria-label="Món"
-                            className="min-h-11 rounded-md border bg-background p-2"
+                            className="min-h-11 min-w-0 w-full rounded-md border bg-background p-2"
                             value={itemId}
                             disabled={blocked}
                             onChange={(event) => choose(event.target.value)}
@@ -223,11 +223,11 @@ export function OrderComposer({
                             ))}
                         </select>
                     </label>
-                    <label className="grid gap-1 text-sm">
+                    <label className="grid min-w-0 gap-1 text-sm">
                         Size / biến thể
                         <select
                             aria-label="Size / biến thể"
-                            className="min-h-11 rounded-md border bg-background p-2"
+                            className="min-h-11 min-w-0 w-full rounded-md border bg-background p-2"
                             value={variant?.id ?? ""}
                             disabled={blocked}
                             onChange={(event) => setVariant(event.target.value)}
@@ -294,7 +294,7 @@ export function OrderComposer({
                             )
                         );
                     })}
-                    <label className="grid gap-1 text-sm">
+                    <label className="grid min-w-0 gap-1 text-sm">
                         Số phần
                         <QuantityStepper
                             value={quantity}
@@ -303,11 +303,11 @@ export function OrderComposer({
                             disabled={blocked}
                         />
                     </label>
-                    <label className="grid gap-1 text-sm">
+                    <label className="grid min-w-0 gap-1 text-sm">
                         Ghi chú
                         <input
                             aria-label="Ghi chú"
-                            className="min-h-11 rounded-md border bg-background px-3"
+                            className="min-h-11 min-w-0 w-full rounded-md border bg-background px-3"
                             maxLength={500}
                             value={note}
                             disabled={blocked}

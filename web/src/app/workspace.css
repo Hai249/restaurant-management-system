@@ -198,9 +198,6 @@
 .order-detail > section > header h2 {
     font-size: 16px;
 }
-.order-detail form {
-    grid-template-columns: 1fr;
-}
 .order-detail form > button[type="submit"],
 .order-detail form > button:last-child {
     width: 100%;
