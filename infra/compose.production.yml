@@ -24,6 +24,10 @@ services:
       Jwt__Issuer: restaurant-production
       Jwt__Audience: restaurant-production-web
       ReverseProxy__KnownProxies__0: "172.30.78.10"
+      # Bắt buộc bật: dispatcher chuyển sự kiện Sales/Fulfillment/Catalog sang module nhận (tạo phiếu bếp/bar,
+      # hủy phiếu khi hủy món, đẩy realtime). Tắt thì đợt món đã xác nhận không tới bếp. Cố ý không cho ghi đè bằng biến môi trường.
+      Outbox__Enabled: "true"
+      Outbox__PollSeconds: "1"
     restart: unless-stopped
     networks: [private]
     logging: *logs
