@@ -41,7 +41,7 @@ export async function request(
     }
     return response;
 }
-export function useRead<T>(url: string) {
+export function useRead<T>(url: string | null) {
     const [round, setRound] = useState(0);
     const [result, setResult] = useState<{
         url: string;
@@ -50,6 +50,7 @@ export function useRead<T>(url: string) {
         error?: string;
     }>();
     useEffect(() => {
+        if (!url) return;
         const c = new AbortController();
         request(url, { signal: c.signal })
             .then(async (response) => {
@@ -72,7 +73,7 @@ export function useRead<T>(url: string) {
     return {
         data: current?.data,
         error: current?.error,
-        loading: !current,
+        loading: Boolean(url) && !current,
         reload: () => setRound((n) => n + 1),
     };
 }

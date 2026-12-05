@@ -36,10 +36,13 @@ public static class InventoryEndpoints
             if (!Guid.TryParse(requestKey, out var key) || key == Guid.Empty) return Reply(new(null, "inventory.idempotency.required"));
             return Reply(await stock.DraftAsync(input, actor, key, ct));
         }).Produces<StockResult>().ProducesProblem(400).ProducesProblem(409);
+        purchases.MapPut("/{id:long}", async (long id, PurchaseDraftUpdate input, IInventory stock, CancellationToken ct) =>
+            Reply(await stock.EditDraftAsync(id, input, ct))).WithName("InventoryEditPurchaseDraft")
+            .Produces<StockResult>().ProducesProblem(400).ProducesProblem(404).ProducesProblem(409);
         purchases.MapPost("/{id:long}/post", async (long id, PurchaseTransition input, IInventory stock, CancellationToken ct) =>
-            Reply(await stock.TransitionAsync(id, input.DayId, true, ct))).Produces<StockResult>().ProducesProblem(400).ProducesProblem(404).ProducesProblem(409);
+            Reply(await stock.TransitionAsync(id, input.DayId, true, ct, input.Version))).Produces<StockResult>().ProducesProblem(400).ProducesProblem(404).ProducesProblem(409);
         purchases.MapPost("/{id:long}/cancel", async (long id, PurchaseTransition input, IInventory stock, CancellationToken ct) =>
-            Reply(await stock.TransitionAsync(id, input.DayId, false, ct))).Produces<StockResult>().ProducesProblem(400).ProducesProblem(404).ProducesProblem(409);
+            Reply(await stock.TransitionAsync(id, input.DayId, false, ct, input.Version))).Produces<StockResult>().ProducesProblem(400).ProducesProblem(404).ProducesProblem(409);
         var counts = group.MapGroup("/days/{day:guid}/counts");
         counts.MapGet("", async (Guid day, HttpContext http, IStockCounts service, CancellationToken ct) =>
         {

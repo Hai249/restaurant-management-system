@@ -29,7 +29,7 @@ public sealed class InventoryService(InventoryDbContext db, IInventoryDayGate da
         await db.Set<NhaCungCap>().AsNoTracking().OrderBy(x => x.Ten).ToListAsync(ct));
 
     private static readonly System.Linq.Expressions.Expression<Func<PhieuNhap, PurchaseHeader>> Header =
-        x => new(x.Id, x.NgayBanId, x.TrangThai, x.TraBangTienKet, x.NhaCungCapId, x.GhiChu, x.TaoLuc, x.NguoiLapId);
+        x => new(x.Id, x.NgayBanId, x.TrangThai, x.TraBangTienKet, x.NhaCungCapId, x.GhiChu, x.TaoLuc, x.NguoiLapId, x.Version);
 
     public async Task<IReadOnlyList<PurchaseHeader>> PurchasesAsync(Guid dayId, CancellationToken ct) =>
         await db.Set<PhieuNhap>().AsNoTracking().Where(x => x.NgayBanId == dayId).OrderBy(x => x.Id)
@@ -165,46 +165,14 @@ public sealed class InventoryService(InventoryDbContext db, IInventoryDayGate da
     internal async Task<StockResult> CreateReceiptAsync(PurchaseInput input, Guid actor, Guid key, string fingerprint,
         CancellationToken ct, PhieuNhap? original = null)
     {
-        if (key == Guid.Empty || actor == Guid.Empty || input.Lines is not { Count: > 0 } || input.Note?.Length > 2000) return Fail(Invalid);
+        if (key == Guid.Empty || actor == Guid.Empty || !ValidPurchase(input)) return Fail(Invalid);
         var old = await db.Set<PhieuNhap>().FromSqlInterpolated($"SELECT * FROM inventory.PhieuNhap WITH (UPDLOCK,HOLDLOCK) WHERE KhoaYeuCau={key}").SingleOrDefaultAsync(ct);
         if (old is not null) return MatchReceiptRequest(old, fingerprint);
-        if (input.SupplierId.HasValue && input.SupplierId != original?.NhaCungCapId &&
-            !await db.Set<NhaCungCap>().AnyAsync(x => x.Id == input.SupplierId && x.HoatDong, ct)) return Fail(Missing);
+        if (!await SupplierAvailable(input.SupplierId, original?.NhaCungCapId, ct)) return Fail(Missing);
         var originalLines = original is null ? [] : await db.Set<ChiTietPhieuNhap>().AsNoTracking()
             .Where(line => line.PhieuNhapId == original.Id).OrderBy(line => line.Id).ToListAsync(ct);
-        // An existing ingredient/unit pair keeps the terms of the original receipt.
-        var snapshots = originalLines.ToLookup(line => (line.NguyenLieuId, line.DonViId));
-        var lines = new List<ChiTietPhieuNhap>();
-        foreach (var line in input.Lines)
-        {
-            if (line is null || line.Quantity <= 0 || !Fits(line.Quantity, 99999999999999.9999m, 4) || !Fits(line.UnitPrice, 999999999999999999m, 0)) return Fail(Invalid);
-            var material = await db.Set<NguyenLieu>().FindAsync([line.IngredientId], ct);
-            if (material is null || material.LuuTru) return Fail(Missing);
-            var snapshot = snapshots[(line.IngredientId, line.UnitId)].FirstOrDefault();
-            var conversion = snapshot is null ? await db.Set<QuyDoi>().FindAsync([line.IngredientId, line.UnitId], ct) : null;
-            if (snapshot is null && (conversion is null || conversion.DonViChuanId != material.DonViChuanId)) return Fail(Missing);
-            var factor = snapshot?.HeSoChot ?? conversion!.HeSoVeChuan;
-            decimal quantity, amount;
-            try
-            {
-                quantity = decimal.Round(line.Quantity * factor, 8, MidpointRounding.AwayFromZero);
-                amount = decimal.Round(line.Quantity * line.UnitPrice, 0, MidpointRounding.AwayFromZero);
-            }
-            catch (OverflowException) { return Fail(Invalid); }
-            if (quantity <= 0 || quantity >= 100000000000000000000m || amount >= 1000000000000000000m) return Fail(Invalid);
-            lines.Add(new ChiTietPhieuNhap
-            {
-                NguyenLieuId = material.Id,
-                DonViId = line.UnitId,
-                DonViChuanChotId = snapshot?.DonViChuanChotId ?? material.DonViChuanId,
-                SoLuong = line.Quantity,
-                DonGiaNhap = line.UnitPrice,
-                HeSoChot = factor,
-                CheDoChot = snapshot?.CheDoChot ?? material.CheDo,
-                SoLuongChuan = quantity,
-                ThanhTien = amount
-            });
-        }
+        var (error, lines) = await PrepareReceiptLines(input, originalLines, ct);
+        if (error is not null) return Fail(error);
         var header = new PhieuNhap
         {
             NgayBanId = input.DayId,
@@ -219,15 +187,90 @@ public sealed class InventoryService(InventoryDbContext db, IInventoryDayGate da
         };
         db.Add(header);
         await db.SaveChangesAsync(ct);
-        foreach (var line in lines)
-        {
-            line.PhieuNhapId = header.Id;
-            db.Add(line);
-        }
+        AddReceiptLines(header.Id, lines);
         return new(header.Id);
     }
 
-    public async Task<StockResult> TransitionAsync(long id, Guid day, bool post, CancellationToken ct)
+    public Task<StockResult> EditDraftAsync(long id, PurchaseDraftUpdate change, CancellationToken ct)
+    {
+        if (change.Purchase is not { } input || !ValidPurchase(input) || change.Version is not { Length: 8 })
+            return Task.FromResult(Fail(Invalid));
+        return WriteAsync(input.DayId, async () =>
+        {
+            var header = await db.Set<PhieuNhap>().FromSqlInterpolated($"SELECT * FROM inventory.PhieuNhap WITH (UPDLOCK,HOLDLOCK) WHERE Id={id}").SingleOrDefaultAsync(ct);
+            if (header is null || header.NgayBanId != input.DayId) return Fail(Missing);
+            if (header.TrangThai != "NHAP") return Fail("inventory.purchase.invalid_transition");
+            if (!header.Version.AsSpan().SequenceEqual(change.Version)) return Fail("inventory.write.conflict");
+            if (!await SupplierAvailable(input.SupplierId, header.NhaCungCapId, ct)) return Fail(Missing);
+            var current = await db.Set<ChiTietPhieuNhap>().Where(line => line.PhieuNhapId == id).OrderBy(line => line.Id).ToListAsync(ct);
+            var (error, lines) = await PrepareReceiptLines(input, current, ct);
+            if (error is not null) return Fail(error);
+            header.NhaCungCapId = input.SupplierId;
+            header.TraBangTienKet = input.CashDrawer;
+            header.GhiChu = input.Note;
+            // Advance the receipt rowversion even when the edit only changes its lines.
+            db.Entry(header).Property(p => p.GhiChu).IsModified = true;
+            db.RemoveRange(current);
+            AddReceiptLines(id, lines);
+            return new(id);
+        }, ct);
+    }
+
+    private static bool ValidPurchase(PurchaseInput input) =>
+        input.Lines is { Count: > 0 } && (input.Note?.Length ?? 0) <= 2000;
+
+    private async Task<bool> SupplierAvailable(long? supplier, long? previous, CancellationToken ct) =>
+        !supplier.HasValue || supplier == previous || await db.Set<NhaCungCap>().AnyAsync(x => x.Id == supplier && x.HoatDong, ct);
+
+    private async Task<(string? Error, List<ChiTietPhieuNhap> Lines)> PrepareReceiptLines(PurchaseInput input,
+        IReadOnlyList<ChiTietPhieuNhap> originalLines, CancellationToken ct)
+    {
+        // An existing ingredient/unit pair keeps the terms of the original receipt.
+        var snapshots = originalLines.ToLookup(line => (line.NguyenLieuId, line.DonViId));
+        var lines = new List<ChiTietPhieuNhap>();
+        foreach (var line in input.Lines)
+        {
+            if (line is null || line.Quantity <= 0 || !Fits(line.Quantity, 99999999999999.9999m, 4) || !Fits(line.UnitPrice, 999999999999999999m, 0)) return (Invalid, []);
+            var material = await db.Set<NguyenLieu>().FindAsync([line.IngredientId], ct);
+            if (material is null || material.LuuTru) return (Missing, []);
+            var snapshot = snapshots[(line.IngredientId, line.UnitId)].FirstOrDefault();
+            var conversion = snapshot is null ? await db.Set<QuyDoi>().FindAsync([line.IngredientId, line.UnitId], ct) : null;
+            if (snapshot is null && (conversion is null || conversion.DonViChuanId != material.DonViChuanId)) return (Missing, []);
+            var factor = snapshot?.HeSoChot ?? conversion!.HeSoVeChuan;
+            decimal quantity, amount;
+            try
+            {
+                quantity = decimal.Round(line.Quantity * factor, 8, MidpointRounding.AwayFromZero);
+                amount = decimal.Round(line.Quantity * line.UnitPrice, 0, MidpointRounding.AwayFromZero);
+            }
+            catch (OverflowException) { return (Invalid, []); }
+            if (quantity <= 0 || quantity >= 100000000000000000000m || amount >= 1000000000000000000m) return (Invalid, []);
+            lines.Add(new ChiTietPhieuNhap
+            {
+                NguyenLieuId = material.Id,
+                DonViId = line.UnitId,
+                DonViChuanChotId = snapshot?.DonViChuanChotId ?? material.DonViChuanId,
+                SoLuong = line.Quantity,
+                DonGiaNhap = line.UnitPrice,
+                HeSoChot = factor,
+                CheDoChot = snapshot?.CheDoChot ?? material.CheDo,
+                SoLuongChuan = quantity,
+                ThanhTien = amount
+            });
+        }
+        return (null, lines);
+    }
+
+    private void AddReceiptLines(long id, IEnumerable<ChiTietPhieuNhap> lines)
+    {
+        foreach (var line in lines)
+        {
+            line.PhieuNhapId = id;
+            db.Add(line);
+        }
+    }
+
+    public async Task<StockResult> TransitionAsync(long id, Guid day, bool post, CancellationToken ct, byte[]? version = null)
     {
         var status = post ? "HIEU_LUC" : "HUY";
         var result = await WriteAsync(day, async () =>
@@ -236,6 +279,7 @@ public sealed class InventoryService(InventoryDbContext db, IInventoryDayGate da
             if (row is null || row.NgayBanId != day) return Fail(Missing);
             if (row.TrangThai == status) return new(id);
             if (row.TrangThai != "NHAP") return Fail("inventory.purchase.invalid_transition");
+            if (version is not null && !row.Version.AsSpan().SequenceEqual(version)) return Fail("inventory.write.conflict");
             row.TrangThai = status;
             return new(id);
         }, ct);

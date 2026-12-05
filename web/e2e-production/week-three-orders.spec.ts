@@ -214,11 +214,12 @@ test("staff sends real Sales-shaped commands and reloads server-owned batches", 
     ).toBeVisible();
     expect(createCalls).toBe(1);
 });
-test("public QR at 360px keeps a private draft and sends no orders", async ({
+test("QR at 360px restores an unsent draft after reload without exchanging again", async ({
     page,
 }) => {
     await page.setViewportSize({ width: 360, height: 800 });
     const api: string[] = [];
+    let exchanges = 0;
     const menuCredentials: (string | undefined)[] = [];
     page.on("request", (r) => {
         if (new URL(r.url()).pathname.startsWith("/api/")) api.push(r.url());
@@ -227,22 +228,24 @@ test("public QR at 360px keeps a private draft and sends no orders", async ({
     });
     await mockPublicMenu(page);
     await page.route("**/api/public/guest-access/exchange", async (r) => {
+        exchanges++;
         expect(r.request().postDataJSON()).toEqual({
             tableCode: "T04",
             joinCode: "example",
         });
+        return r.fulfill({ status: 204 });
+    });
+    await page.route("**/api/public/guest-access/session", async (r) => {
+        expect(await r.request().headerValue("X-Guest-Table")).toBe("T04");
+        expect(await r.request().headerValue("Authorization")).toBeNull();
         return r.fulfill({
             json: {
-                token: "test-guest",
+                grantId: "restored-grant",
+                tableName: "Bàn 4",
+                canSubmitOrders: true,
                 expiresAt: new Date(Date.now() + 60000).toISOString(),
             },
         });
-    });
-    await page.route("**/api/public/guest-access/session", async (r) => {
-        expect(await r.request().headerValue("Authorization")).toBe(
-            "Guest test-guest",
-        );
-        return r.fulfill({ json: { tableName: "Bàn 4" } });
     });
     await page.goto("/guest/T04#j=example");
     await expect(page.getByRole("status")).toContainText(
@@ -255,13 +258,19 @@ test("public QR at 360px keeps a private draft and sends no orders", async ({
         .click();
     await expect(
         page.getByRole("button", { name: "Gửi đợt gọi món" }),
-    ).toBeDisabled();
+    ).toBeEnabled();
+    await page.reload();
+    await expect(page.getByRole("status")).toContainText(
+        "Đã vào phiên · Bàn 4",
+    );
+    await expect(
+        page.getByRole("button", { name: "Gửi đợt gọi món" }),
+    ).toBeEnabled();
     expect(
         await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBeLessThanOrEqual(360);
-    await expect
-        .poll(() => menuCredentials.includes("Guest test-guest"))
-        .toBe(true);
+    expect(exchanges).toBe(1);
+    expect(menuCredentials.every((header) => header === undefined)).toBe(true);
     expect(
         [...new Set(api.map((url) => new URL(url).pathname))].sort(),
     ).toEqual([

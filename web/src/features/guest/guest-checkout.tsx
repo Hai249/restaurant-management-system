@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createRequestKey } from "@/lib/request-key";
+import { guestHeaders } from "./guest-access";
+import { loadGuestValue, saveGuestValue } from "./guest-store";
 
 type Line = {
     menuItemId: string;
@@ -16,9 +18,12 @@ const statuses: Record<string, string> = {
     DA_HUY: "Đã hủy",
     HUY: "Đã hủy",
     DANG_LAM: "Đang chế biến",
+    DANG_XU_LY: "Đang xử lý món",
+    SAN_SANG: "Món đã sẵn sàng",
     DA_PHUC_VU: "Đã phục vụ",
+    DA_HOAN_TAT: "Đã hoàn tất",
 };
-const finalStatuses = ["DA_TU_CHOI", "DA_HUY", "HUY", "DA_PHUC_VU"];
+const finalStatuses = ["DA_TU_CHOI", "DA_HUY", "HUY", "DA_HOAN_TAT"];
 const endpoint = "/api/public/guest-access/batches";
 
 function waitMs(r: Response) {
@@ -27,7 +32,8 @@ function waitMs(r: Response) {
 }
 
 export function GuestCheckout({
-    token,
+    tableCode,
+    grantId,
     count,
     total,
     lines,
@@ -36,7 +42,8 @@ export function GuestCheckout({
     onSoldOut,
     onBusy,
 }: {
-    token: string | null;
+    tableCode: string | null;
+    grantId?: string;
     count: number;
     total: number;
     lines: Line[];
@@ -45,7 +52,11 @@ export function GuestCheckout({
     onSoldOut: () => void;
     onBusy: (busy: boolean) => void;
 }) {
-    const [receipt, setReceipt] = useState<Receipt | null>(null);
+    const receiptKey = "restaurant:guest-receipt:" + grantId;
+    const requestKey = "restaurant:guest-request:" + grantId;
+    const [receipt, setReceipt] = useState<Receipt | null>(() =>
+        grantId ? loadGuestValue<Receipt>(receiptKey) : null,
+    );
     const [message, setMessage] = useState("");
     const [tracking, setTracking] = useState("");
     const [busy, setBusy] = useState(false);
@@ -66,7 +77,8 @@ export function GuestCheckout({
     const finished = !!receipt && finalStatuses.includes(receipt.status);
     useEffect(() => {
         // A poll still in flight must not overwrite the result of a cancellation.
-        if (!token || !id || denied || withdrawing || finished) return;
+        if (!tableCode || !id || denied || withdrawing || finished) return;
+        const headers = guestHeaders(tableCode);
         const controller = new AbortController();
         let timer: ReturnType<typeof setTimeout>;
         async function poll() {
@@ -75,9 +87,9 @@ export function GuestCheckout({
                 const res = await fetch(
                     endpoint + "/" + encodeURIComponent(id!),
                     {
-                        headers: { Authorization: "Guest " + token },
+                        headers,
                         signal: controller.signal,
-                        credentials: "omit",
+                        credentials: "same-origin",
                         cache: "no-store",
                     },
                 );
@@ -98,6 +110,7 @@ export function GuestCheckout({
                         throw Error();
                     if (controller.signal.aborted) return;
                     setReceipt(data);
+                    saveGuestValue(receiptKey, data);
                     setTracking("");
                     if (finalStatuses.includes(data.status)) return;
                 }
@@ -112,9 +125,9 @@ export function GuestCheckout({
             controller.abort();
             clearTimeout(timer);
         };
-    }, [token, id, denied, withdrawing, finished]);
+    }, [tableCode, receiptKey, id, denied, withdrawing, finished]);
     async function withdraw() {
-        if (!token || !id || withdrawing) return;
+        if (!tableCode || !id || withdrawing) return;
         setWithdrawing(true);
         setMessage("");
         try {
@@ -122,9 +135,9 @@ export function GuestCheckout({
                 endpoint + "/" + encodeURIComponent(id) + "/cancel",
                 {
                     method: "POST",
-                    credentials: "omit",
+                    credentials: "same-origin",
                     cache: "no-store",
-                    headers: { Authorization: "Guest " + token },
+                    headers: guestHeaders(tableCode),
                 },
             );
             if (response.status === 401 || response.status === 403) {
@@ -148,6 +161,7 @@ export function GuestCheckout({
             if (data.id !== id || typeof data.status !== "string")
                 throw Error();
             setReceipt(data);
+            saveGuestValue(receiptKey, data);
             setTracking("");
         } catch {
             setMessage("Chưa hủy được đợt gọi món. Vui lòng thử lại.");
@@ -156,7 +170,14 @@ export function GuestCheckout({
         }
     }
     async function send() {
-        if (!token || !count || !valid || pending.current || until || denied)
+        if (
+            !tableCode ||
+            !count ||
+            !valid ||
+            pending.current ||
+            until ||
+            denied
+        )
             return;
         pending.current = true;
         setBusy(true);
@@ -168,14 +189,19 @@ export function GuestCheckout({
                     Array.from({ length: quantity }, () => portion),
                 ),
             });
-            if (request.current?.body !== body)
+            request.current ??= loadGuestValue<{ body: string; key: string }>(
+                requestKey,
+            );
+            if (request.current?.body !== body) {
                 request.current = { body, key: createRequestKey() };
+                saveGuestValue(requestKey, request.current);
+            }
             const response = await fetch(endpoint, {
                 method: "POST",
-                credentials: "omit",
+                credentials: "same-origin",
                 cache: "no-store",
                 headers: {
-                    Authorization: "Guest " + token,
+                    ...guestHeaders(tableCode),
                     "Content-Type": "application/json",
                     "Idempotency-Key": request.current.key,
                 },
@@ -208,15 +234,18 @@ export function GuestCheckout({
                     "Thực đơn đã thay đổi. Kiểm tra món, giá và lựa chọn trước khi gửi lại.",
                 );
                 request.current = null;
+                saveGuestValue(requestKey, null);
                 return;
             }
             if (!response.ok) throw Error();
             const data: Receipt = await response.json();
             if (!data.id || typeof data.status !== "string") throw Error();
             setReceipt(data);
+            saveGuestValue(receiptKey, data);
             setTracking("");
-            request.current = null;
             onSent();
+            request.current = null;
+            saveGuestValue(requestKey, null);
         } catch {
             setMessage(
                 "Chưa xác nhận được kết quả. Hãy thử gửi lại cùng giỏ món.",
@@ -236,7 +265,7 @@ export function GuestCheckout({
                 <>
                     <h2 className="font-bold">Giỏ món · {count} phần</h2>
                     <p>Tổng cộng {total.toLocaleString("vi-VN")} đ</p>
-                    {!token && (
+                    {!tableCode && (
                         <p>
                             Giỏ tạm · Chưa gửi món. Hãy hỏi nhân viên nếu phiên
                             bàn chưa hỗ trợ gửi món.
@@ -251,7 +280,7 @@ export function GuestCheckout({
                     <button
                         className="rounded-lg bg-primary px-4 py-3 font-semibold text-white disabled:bg-slate-600"
                         disabled={
-                            !token ||
+                            !tableCode ||
                             !valid ||
                             count > 50 ||
                             busy ||
@@ -265,13 +294,13 @@ export function GuestCheckout({
                 </>
             )}
             {message && <p role="alert">{message}</p>}
-            {receipt && token && (
+            {receipt && tableCode && (
                 <p aria-live="polite">
                     Đợt vừa gửi · {statuses[receipt.status] ?? receipt.status}
                 </p>
             )}
             {tracking && <p aria-live="polite">{tracking}</p>}
-            {token && !denied && receipt?.status === "CHO_XAC_NHAN" && (
+            {tableCode && !denied && receipt?.status === "CHO_XAC_NHAN" && (
                 <button
                     className="min-h-11 rounded-lg px-3 text-sm underline disabled:opacity-60"
                     disabled={withdrawing || busy}

@@ -1,21 +1,54 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Plus, Minus, User } from "lucide-react";
 import { MenuPhoto } from "@/features/catalog/menu-photo";
-import { GuestAccessStatus } from "./guest-access";
+import { GuestAccessStatus, type GuestSession } from "./guest-access";
+import { loadGuestValue, saveGuestValue } from "./guest-store";
 import { GuestCheckout } from "./guest-checkout";
 import { cn } from "@/lib/utils";
 
 import type { components } from "@/lib/api/generated";
 type PublicMenu = components["schemas"]["PublicMenu"];
+type Cart = Record<string, { quantity: number; note: string }>;
+type Selection = Record<string, string[]>;
+type GuestDraft = { grantId: string; cart: Cart; selected: Selection };
+
 export function GuestMenu({ tableCode }: { tableCode: string }) {
     const [sending, setSending] = useState(false);
     const [search, setSearch] = useState("");
-    const [token, setToken] = useState<string | null>(null);
-    const [menuToken, setMenuToken] = useState<string | null>(null);
-    const [selected, setSelected] = useState<Record<string, string[]>>({});
+    const [session, setSession] = useState<GuestSession | null>(null);
+    const [selected, setSelected] = useState<Selection>({});
+    const [cart, setCart] = useState<Cart>({});
+    const currentGrant = useRef<string | null>(null);
+    const draftKey = "restaurant:guest-cart:" + tableCode;
+    const onSession = useCallback(
+        (next: GuestSession | null) => {
+            if (next?.grantId !== currentGrant.current) {
+                const saved = loadGuestValue<GuestDraft>(draftKey);
+                if (next && saved?.grantId === next.grantId) {
+                    setCart(saved.cart ?? {});
+                    setSelected(saved.selected ?? {});
+                } else if (currentGrant.current || saved) {
+                    setCart({});
+                    setSelected({});
+                    saveGuestValue(draftKey, null);
+                }
+            }
+            currentGrant.current = next?.grantId ?? null;
+            setSession(next);
+        },
+        [draftKey],
+    );
+    useEffect(() => {
+        if (session?.grantId)
+            saveGuestValue(draftKey, {
+                grantId: session.grantId,
+                cart,
+                selected,
+            });
+    }, [draftKey, session?.grantId, cart, selected]);
     const [menu, setMenu] = useState<PublicMenu | null>(null),
         [error, fail] = useState(""),
         [attempt, retry] = useState(0);
@@ -24,9 +57,6 @@ export function GuestMenu({ tableCode }: { tableCode: string }) {
         async function load() {
             try {
                 const res = await fetch("/api/public/menu", {
-                    headers: menuToken
-                        ? { Authorization: "Guest " + menuToken }
-                        : undefined,
                     signal: c.signal,
                     credentials: "omit",
                     cache: "no-store",
@@ -55,7 +85,7 @@ export function GuestMenu({ tableCode }: { tableCode: string }) {
         }
         void load();
         return () => c.abort();
-    }, [attempt, menuToken]);
+    }, [attempt, session?.grantId]);
     const menuItems =
         menu?.groups.flatMap((g) =>
             g.items.flatMap((i) =>
@@ -70,9 +100,6 @@ export function GuestMenu({ tableCode }: { tableCode: string }) {
                 })),
             ),
         ) ?? [];
-    const [cart, setCart] = useState<
-        Record<string, { quantity: number; note: string }>
-    >({});
     const [activeCategory, setActiveCategory] = useState("ALL");
     const categories = [
         { key: "ALL", label: "Tất cả" },
@@ -173,8 +200,7 @@ export function GuestMenu({ tableCode }: { tableCode: string }) {
             <div className="px-4 pt-3">
                 <GuestAccessStatus
                     tableCode={tableCode}
-                    onToken={setToken}
-                    onAccessToken={setMenuToken}
+                    onSession={onSession}
                 />
                 {error && (
                     <p role="alert">
@@ -408,8 +434,10 @@ export function GuestMenu({ tableCode }: { tableCode: string }) {
             </section>
 
             <GuestCheckout
+                key={session?.grantId ?? "public"}
                 onBusy={setSending}
-                token={token}
+                tableCode={session?.canSubmitOrders ? tableCode : null}
+                grantId={session?.grantId}
                 count={cartItemsCount}
                 total={cartTotalPrice}
                 lines={menuItems
@@ -420,19 +448,25 @@ export function GuestMenu({ tableCode }: { tableCode: string }) {
                         ...cart[dish.id],
                         optionIds: selected[dish.id] ?? [],
                     }))}
-                valid={Object.keys(cart).every((id) =>
-                    menuItems.some(
-                        (d) =>
-                            d.id === id &&
-                            d.optionGroups.every((g) => {
-                                const n = g.options.filter((o) =>
-                                    selected[id]?.includes(o.id),
-                                ).length;
-                                return n >= Number(g.min) && n <= Number(g.max);
-                            }),
-                    ),
-                )}
+                valid={
+                    cartItemsCount <= 50 &&
+                    Object.keys(cart).every((id) =>
+                        menuItems.some(
+                            (d) =>
+                                d.id === id &&
+                                d.optionGroups.every((g) => {
+                                    const n = g.options.filter((o) =>
+                                        selected[id]?.includes(o.id),
+                                    ).length;
+                                    return (
+                                        n >= Number(g.min) && n <= Number(g.max)
+                                    );
+                                }),
+                        ),
+                    )
+                }
                 onSent={() => {
+                    saveGuestValue(draftKey, null);
                     setCart({});
                     setSelected({});
                 }}

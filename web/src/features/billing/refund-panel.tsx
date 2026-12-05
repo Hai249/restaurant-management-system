@@ -17,6 +17,7 @@ import {
 } from "@/features/operations/operation-request";
 import { refundActions, type RefundAction } from "./refund-actions";
 import { BillDocuments } from "./bill-documents";
+import { ObligationAdjustment } from "./obligation-adjustment";
 
 type Schema = components["schemas"];
 type Refund = Schema["RefundView"];
@@ -32,12 +33,14 @@ const labels: Record<string, string> = {
 };
 const methodLabel = (method: string) =>
     method === "TIEN_MAT" ? "Tiền mặt" : "Chuyển khoản";
+const lookupFormat = /^(?:[1-9][0-9]{0,18}|DH-[0-9]{1,19})$/i;
 
 export function RefundPanel({ orderId }: { orderId?: string }) {
     const [input, setInput] = useState(orderId ?? "");
     const [lookup, setLookup] = useState(
-        orderId && /^[1-9][0-9]{0,18}$/.test(orderId) ? orderId : "",
+        orderId && lookupFormat.test(orderId) ? orderId : "",
     );
+    const [lookupError, setLookupError] = useState("");
     return (
         <section
             className="grid max-w-3xl gap-5"
@@ -50,7 +53,15 @@ export function RefundPanel({ orderId }: { orderId?: string }) {
                 className="flex flex-wrap items-end gap-2"
                 onSubmit={(event) => {
                     event.preventDefault();
-                    setLookup(input.trim());
+                    const value = input.trim().toUpperCase();
+                    if (!lookupFormat.test(value)) {
+                        setLookupError(
+                            "Nhập mã đơn như DH-0040 hoặc ID đơn bằng số.",
+                        );
+                        return;
+                    }
+                    setLookupError("");
+                    setLookup(value);
                 }}
             >
                 <label className="grid gap-1">
@@ -58,18 +69,18 @@ export function RefundPanel({ orderId }: { orderId?: string }) {
                     <ValidatedInput
                         className={field}
                         required
-                        inputMode="numeric"
-                        pattern="[1-9][0-9]*"
-                        title="Nhập mã đơn bằng số nguyên dương, không bắt đầu bằng 0."
-                        maxLength={19}
+                        placeholder="DH-0040"
+                        maxLength={22}
                         value={input}
                         onChange={(event) => setInput(event.target.value)}
+                        aria-invalid={Boolean(lookupError)}
                     />
                 </label>
                 <Button type="submit" className="min-h-11">
                     Tìm hóa đơn
                 </Button>
             </form>
+            {lookupError && <p role="alert">{lookupError}</p>}
             {lookup && <RefundInvoice key={lookup} orderId={lookup} />}
         </section>
     );
@@ -90,7 +101,9 @@ function RefundInvoice({ orderId }: { orderId: string }) {
         queryKey: ["refund", "invoice", orderId],
         queryFn: ({ signal }) =>
             readOperation<Schema["InvoiceView"]>(
-                `/api/billing/orders/${orderId}/invoice`,
+                orderId.toUpperCase().startsWith("DH-")
+                    ? `/api/billing/orders/by-code/${encodeURIComponent(orderId)}/invoice`
+                    : `/api/billing/orders/${encodeURIComponent(orderId)}/invoice`,
                 signal,
             ),
     });
@@ -190,6 +203,15 @@ function RefundInvoice({ orderId }: { orderId: string }) {
             {invoice.data && !activeDayId && !day.isPending && !day.isError && (
                 <p>Ngày bán đang mở là điều kiện để cập nhật hoàn tiền.</p>
             )}
+            {invoice.data &&
+                !invoice.isError &&
+                can("billing.waivers.approve") && (
+                    <ObligationAdjustment
+                        invoice={invoice.data}
+                        dayId={activeDayId}
+                        refresh={() => invoice.refetch()}
+                    />
+                )}
             {can("billing.refunds.request") &&
                 invoice.data &&
                 !invoice.isError && (

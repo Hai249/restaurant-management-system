@@ -10,6 +10,8 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Restaurant.Api.Configuration;
 using Restaurant.Modules.Catalog.Application;
+using Restaurant.Modules.Fulfillment.Domain;
+using Restaurant.Modules.Fulfillment.Infrastructure.Persistence;
 using Restaurant.Modules.Identity.Infrastructure.Persistence;
 using Restaurant.Modules.Sales.Application;
 using Restaurant.Modules.Sales.Domain;
@@ -121,6 +123,63 @@ public sealed class GuestOrdersSqlServerTests : IAsyncLifetime
         Assert.Null(result.Error);
         using var confirmed = await TrackAsync(client, original.Token, receipt.Id);
         Assert.Equal("DA_XAC_NHAN", (await confirmed.Content.ReadFromJsonAsync<GuestBatchReceipt>())!.Status);
+
+        var portion = Assert.Single(result.Value!.Portions);
+        var kitchen = provider.GetRequiredService<FulfillmentDbContext>();
+        var ticket = await kitchen.Tickets.SingleOrDefaultAsync(t => t.ChiTietDonId == portion.Id);
+        var now = DateTime.UtcNow;
+        if (ticket is null)
+        {
+            ticket = PhieuCheBien.CreateInitial(portion.Id, portion.Station, now).Value!;
+            kitchen.Tickets.Add(ticket);
+        }
+        Assert.Null(ticket.Start(manager, now).Error);
+        await kitchen.SaveChangesAsync();
+        Assert.Equal("DANG_LAM", (await TrackReceiptAsync(client, original.Token, receipt.Id)).Status);
+        Assert.Null(ticket.MarkReady(manager, now).Error);
+        await kitchen.SaveChangesAsync();
+        Assert.Equal("SAN_SANG", (await TrackReceiptAsync(client, original.Token, receipt.Id)).Status);
+        Assert.Null(ticket.Deliver(manager, now).Error);
+        await kitchen.SaveChangesAsync();
+        Assert.Equal("DA_PHUC_VU", (await TrackReceiptAsync(client, original.Token, receipt.Id)).Status);
+    }
+
+    [SqlServerFact]
+    public async Task Browser_grant_uses_a_scoped_cookie_and_is_revoked_when_the_table_closes()
+    {
+        var tableSession = await OpenAsync("HAI_DEMO_01");
+        await using var scope = Services.CreateAsyncScope();
+        var invite = (await scope.ServiceProvider.GetRequiredService<IGuestAccess>().InviteAsync(tableSession, manager, default)).Value!;
+        using var client = factory!.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
+        using var exchange = new HttpRequestMessage(HttpMethod.Post, GuestApi + "/exchange")
+        {
+            Content = JsonContent.Create(new GuestExchange(invite.TableCode, invite.JoinCode))
+        };
+        exchange.Headers.Add("X-Guest-Table", invite.TableCode);
+        exchange.Headers.Add("Origin", "https://localhost");
+        using var granted = await client.SendAsync(exchange);
+        Assert.Equal(HttpStatusCode.NoContent, granted.StatusCode);
+        var cookie = Assert.Single(granted.Headers.GetValues("Set-Cookie"));
+        Assert.Contains("httponly", cookie, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("secure", cookie, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("samesite=strict", cookie, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("path=" + GuestApi, cookie, StringComparison.OrdinalIgnoreCase);
+
+        async Task<HttpResponseMessage> CheckAsync(string code)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, GuestApi + "/session");
+            request.Headers.Add("X-Guest-Table", code);
+            return await client.SendAsync(request);
+        }
+
+        using var restored = await CheckAsync(invite.TableCode);
+        Assert.Equal(HttpStatusCode.OK, restored.StatusCode);
+        Assert.NotNull((await restored.Content.ReadFromJsonAsync<GuestSession>())!.GrantId);
+        using var wrongTable = await CheckAsync("HAI_DEMO_02");
+        Assert.Equal(HttpStatusCode.Unauthorized, wrongTable.StatusCode);
+        Assert.Null((await CloseAsync(tableSession)).Error);
+        using var revoked = await CheckAsync(invite.TableCode);
+        await AssertUnauthorizedAsync(revoked, "qr.token.revoked");
     }
 
     [SqlServerFact]

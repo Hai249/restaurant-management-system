@@ -90,6 +90,11 @@ body {
         display: none !important;
     }
 
+    body > [data-billing-print] {
+        display: block;
+        visibility: visible;
+    }
+
     body:has(> [data-billing-print]) {
         background: white;
         color: black;

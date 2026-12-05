@@ -12,6 +12,8 @@ import { createInventoryApi, type StockCount } from "@/features/inventory/api";
 import { useAuth } from "@/components/auth/auth-provider";
 import { usePermissions } from "@/components/permission-provider";
 import { StockAdjustment } from "@/features/inventory/stock-adjustment";
+import { InventoryCatalogCreate } from "@/features/inventory/catalog-create";
+import { InventoryPurchases } from "@/features/inventory/purchases";
 import { displayDate } from "@/lib/vietnam-date";
 
 export default function InventoryPage() {
@@ -28,6 +30,7 @@ function InventoryWorkspace() {
     const { user } = useAuth();
     const { can } = usePermissions();
     const canCatalog = can("inventory.catalog.manage");
+    const canPurchase = can("inventory.purchases.manage");
     const canEnter = can("inventory.counts.enter");
     const canApprove = can("inventory.counts.approve");
     const canCount = canEnter || canApprove;
@@ -43,13 +46,21 @@ function InventoryWorkspace() {
         !currentDay.isError && currentDay.data?.status === "DANG_BAN";
     const api = createInventoryApi();
     const client = useQueryClient();
-    const [tab, setTab] = useState<"catalog" | "counts" | "adjust">(
-        canCatalog ? "catalog" : canCount ? "counts" : "adjust",
+    const [tab, setTab] = useState<
+        "catalog" | "purchases" | "counts" | "adjust"
+    >(
+        canCatalog
+            ? "catalog"
+            : canPurchase
+              ? "purchases"
+              : canCount
+                ? "counts"
+                : "adjust",
     );
     const catalog = useQuery({
         queryKey: ["inventory", "catalog"],
         queryFn: api.catalog,
-        enabled: tab === "catalog" && canCatalog,
+        enabled: (tab === "catalog" || tab === "purchases") && canCatalog,
         retry: false,
     });
     const counts = useQuery({
@@ -140,6 +151,14 @@ function InventoryWorkspace() {
                         Nguyên liệu
                     </Button>
                 )}
+                {canPurchase && (
+                    <Button
+                        variant={tab === "purchases" ? "default" : "ghost"}
+                        onClick={() => setTab("purchases")}
+                    >
+                        Nhập hàng
+                    </Button>
+                )}
                 {canCount && (
                     <Button
                         variant={tab === "counts" ? "default" : "ghost"}
@@ -159,6 +178,21 @@ function InventoryWorkspace() {
             </div>
             {tab === "adjust" && user && canAdjust && (
                 <StockAdjustment key={user.id} />
+            )}
+            {tab === "purchases" && canPurchase && (
+                <InventoryPurchases
+                    key={day}
+                    day={day}
+                    open={dayOpen}
+                    catalog={catalog.data}
+                />
+            )}
+            {tab === "catalog" && canCatalog && catalog.data && (
+                <InventoryCatalogCreate
+                    catalog={catalog.data}
+                    day={dayOpen ? day : null}
+                    refresh={() => catalog.refetch()}
+                />
             )}
             {message && (
                 <p

@@ -10,6 +10,14 @@ const errors: Record<string, string> = {
         "Trạng thái hoàn tiền đã thay đổi. Hãy tải lại.",
     "billing.amount.exceeds_available": "Số tiền vượt quá mức có thể hoàn.",
     "billing.input.invalid": "Thông tin hoàn tiền không hợp lệ.",
+    "inventory.input.invalid":
+        "Kiểm tra thông tin danh mục hoặc các dòng phiếu nhập.",
+    "inventory.reference.not_found":
+        "Không tìm thấy nguyên liệu, đơn vị hoặc nhà cung cấp đang dùng.",
+    "inventory.purchase.invalid_transition":
+        "Chỉ chỉnh, hủy hoặc ghi sổ phiếu còn ở trạng thái nháp.",
+    "inventory.write.conflict":
+        "Dữ liệu kho đã thay đổi. Hãy tải lại trước khi lưu.",
     "fulfillment.incident.pending": "Phiếu đã có sự cố chờ duyệt.",
     "fulfillment.ticket.concurrency_conflict":
         "Dữ liệu đã thay đổi. Hãy tải lại.",
@@ -59,6 +67,7 @@ type Command = {
     path: string;
     body: Record<string, unknown>;
     keyInBody?: boolean;
+    method?: "POST" | "PUT";
 };
 
 export function useOperationCommand(
@@ -68,15 +77,20 @@ export function useOperationCommand(
     const inFlight = useRef(false);
     const requests = useRef(new Map<string, string>());
     return useMutation({
-        mutationFn: async ({ path, body, keyInBody }: Command) => {
+        mutationFn: async ({
+            path,
+            body,
+            keyInBody,
+            method = "POST",
+        }: Command) => {
             if (inFlight.current) return false;
             inFlight.current = true;
-            const fingerprint = JSON.stringify([path, body]);
+            const fingerprint = JSON.stringify([method, path, body]);
             const key = requests.current.get(fingerprint) ?? createRequestKey();
             requests.current.set(fingerprint, key);
             try {
                 await send(path, {
-                    method: "POST",
+                    method,
                     headers: {
                         "Content-Type": "application/json",
                         ...(keyInBody ? {} : { "Idempotency-Key": key }),

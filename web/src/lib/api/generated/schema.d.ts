@@ -1831,7 +1831,7 @@ export interface paths {
                 };
             };
         };
-        put?: never;
+        put: operations["InventoryEditPurchaseDraft"];
         post?: never;
         delete?: never;
         options?: never;
@@ -3137,6 +3137,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/billing/orders/by-code/{code}/invoice": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["BillingOrderCodeInvoice"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3718,6 +3734,8 @@ export interface components {
             createdAt: string;
             /** Format: uuid */
             actor: string;
+            /** Format: byte */
+            version: string;
         };
         PurchaseInput: {
             /** Format: uuid */
@@ -3741,6 +3759,8 @@ export interface components {
         PurchaseTransition: {
             /** Format: uuid */
             dayId: string;
+            /** Format: byte */
+            version?: null | string;
         };
         PurchaseView: {
             header: components["schemas"]["PurchaseHeader"];
@@ -4003,6 +4023,8 @@ export interface components {
             expiresAt: string;
             /** @default false */
             canSubmitOrders: boolean;
+            /** Format: uuid */
+            grantId?: null | string;
         };
         BusinessReport: {
             /** Format: date */
@@ -4329,6 +4351,11 @@ export interface components {
         GuestBatchReceipt: {
             id: string;
             status: string;
+        };
+        PurchaseDraftUpdate: {
+            purchase: components["schemas"]["PurchaseInput"];
+            /** Format: byte */
+            version: string;
         };
     };
     responses: never;
@@ -6859,6 +6886,59 @@ export interface operations {
             };
         };
     };
+    InventoryEditPurchaseDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PurchaseDraftUpdate"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockResult"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     GetAuditLogs: {
         parameters: {
             query?: {
@@ -7291,26 +7371,21 @@ export interface operations {
                     "application/json": components["schemas"]["GuestToken"];
                 };
             };
-            /** @description Bad Request */
-            400: {
+            /** @description No Content */
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description Conflict */
-            409: {
+            /** @description Forbidden */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
-            };
-            /** @description Too Many Requests */
-            429: {
-                headers: {
-                    [name: string]: unknown;
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
-                content?: never;
             };
         };
     };
@@ -8401,6 +8476,37 @@ export interface operations {
             };
             /** @description Too Many Requests */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    BillingOrderCodeInvoice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoiceView"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

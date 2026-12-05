@@ -1,6 +1,22 @@
 import { test, expect } from "@playwright/test";
 import { mockPublicMenu } from "./helpers/public-menu";
 import { mockIdentity } from "./helpers/identity";
+import type { Page } from "@playwright/test";
+const guestApi = "**/api/public/guest-access/";
+
+async function mockGuestAccess(page: Page) {
+    await page.route(guestApi + "exchange", (r) => r.fulfill({ status: 204 }));
+    await page.route(guestApi + "session", (r) =>
+        r.fulfill({
+            json: {
+                grantId: "active-grant",
+                tableName: "Bàn 1",
+                canSubmitOrders: true,
+                expiresAt: new Date(Date.now() + 90000).toISOString(),
+            },
+        }),
+    );
+}
 test("verified guest retries a limited batch and tracks it at 360px", async ({
     page,
 }) => {
@@ -10,23 +26,11 @@ test("verified guest retries a limited batch and tracks it at 360px", async ({
         Object.defineProperty(crypto, "randomUUID", { value: undefined });
     });
     await mockPublicMenu(page);
-    const api = "**/api/public/guest-access/";
-    await page.route(api + "exchange", (r) =>
-        r.fulfill({
-            json: {
-                token: "grant",
-                expiresAt: new Date(Date.now() + 90000).toISOString(),
-            },
-        }),
-    );
-    await page.route(api + "session", (r) =>
-        r.fulfill({ json: { tableName: "Bàn 1", canSubmitOrders: true } }),
-    );
+    await mockGuestAccess(page);
     const keys: string[] = [];
-    await page.route(api + "batches", async (r) => {
-        expect(await r.request().headerValue("Authorization")).toBe(
-            "Guest grant",
-        );
+    await page.route(guestApi + "batches", async (r) => {
+        expect(await r.request().headerValue("X-Guest-Table")).toBe("T01");
+        expect(await r.request().headerValue("Authorization")).toBeNull();
         keys.push((await r.request().headerValue("Idempotency-Key"))!);
         const portion = {
             menuItemId: "i0",
@@ -39,7 +43,7 @@ test("verified guest retries a limited batch and tracks it at 360px", async ({
             return r.fulfill({ status: 429, headers: { "Retry-After": "1" } });
         return r.fulfill({ json: { id: "batch", status: "CHO_XAC_NHAN" } });
     });
-    await page.route(api + "batches/batch", (r) =>
+    await page.route(guestApi + "batches/batch", (r) =>
         r.fulfill({ json: { id: "batch", status: "DA_XAC_NHAN" } }),
     );
     await page.goto("/guest/T01#j=one");
@@ -108,19 +112,8 @@ test("an unavailable variant can be removed after the server rejects a cart", as
     page,
 }) => {
     await mockPublicMenu(page);
-    const api = "**/api/public/guest-access/";
-    await page.route(api + "exchange", (r) =>
-        r.fulfill({
-            json: {
-                token: "grant",
-                expiresAt: new Date(Date.now() + 60000).toISOString(),
-            },
-        }),
-    );
-    await page.route(api + "session", (r) =>
-        r.fulfill({ json: { tableName: "Bàn 1", canSubmitOrders: true } }),
-    );
-    await page.route(api + "batches", async (r) => {
+    await mockGuestAccess(page);
+    await page.route(guestApi + "batches", async (r) => {
         await page.route("**/api/public/menu", (r) =>
             r.fulfill({ json: { businessDayId: "day", groups: [] } }),
         );

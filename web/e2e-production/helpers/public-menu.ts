@@ -1,8 +1,11 @@
 import type { Page } from "@playwright/test";
-export function mockPublicMenu(
+export async function mockPublicMenu(
     page: Page,
     photo: () => string | null = () => null,
 ) {
+    await page.route("**/api/public/guest-access/session", (r) =>
+        r.fulfill({ status: 401, json: { code: "qr.token.missing" } }),
+    );
     return page.route("**/api/public/menu", (r) =>
         r.fulfill({
             json: {

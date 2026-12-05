@@ -8,6 +8,30 @@ namespace Restaurant.IntegrationTests;
 public sealed class InventoryPurchaseReplaySqlServerTests : DayLedgerSqlFixture
 {
     [SqlServerFact]
+    public async Task Updating_a_draft_replaces_its_lines_and_requires_a_current_version_to_post()
+    {
+        await using var scope = services!.CreateAsyncScope();
+        var provider = scope.ServiceProvider;
+        var stock = provider.GetRequiredService<IInventory>();
+        var (ingredient, unit) = await MaterialAsync(provider, "BOX", expense: true);
+        var original = new PurchaseInput(day, null, false, null, [new(ingredient, unit, 1, 5)]);
+        var key = Guid.NewGuid();
+        var id = (await stock.DraftAsync(original, actor, key, default)).Id!.Value;
+        var before = (await stock.PurchaseAsync(id, default))!;
+        var edited = original with { Lines = [new(ingredient, unit, 3, 7)] };
+        Assert.Null((await stock.EditDraftAsync(id, new(edited, before.Header.Version), default)).Error);
+        var after = (await stock.PurchaseAsync(id, default))!;
+        Assert.Equal(21m, after.Total);
+        Assert.Equal(3m, Assert.Single(after.Lines).SoLuong);
+        Assert.False(after.Header.Version.SequenceEqual(before.Header.Version));
+        Assert.Equal("inventory.write.conflict", (await stock.EditDraftAsync(id, new(original, before.Header.Version), default)).Error);
+        Assert.Equal("inventory.write.conflict", (await stock.TransitionAsync(id, day, true, default, before.Header.Version)).Error);
+        Assert.Equal(id, (await stock.DraftAsync(original, actor, key, default)).Id);
+        Assert.Null((await stock.TransitionAsync(id, day, true, default, after.Header.Version)).Error);
+        Assert.Equal("inventory.purchase.invalid_transition", (await stock.EditDraftAsync(id, new(original, after.Header.Version), default)).Error);
+    }
+
+    [SqlServerFact]
     public async Task Posting_and_cancelling_receipts_are_replayable_after_closing()
     {
         await using var scope = services!.CreateAsyncScope();
