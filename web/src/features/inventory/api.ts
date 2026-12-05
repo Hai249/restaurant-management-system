@@ -40,7 +40,22 @@ async function send<T>(
 }
 
 export function createInventoryApi(request = authFetch) {
+    const write = (path: string, method: string, body: unknown) =>
+        send<Schema["StockResult"]>(request, path, {
+            method,
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+        });
     return {
+        saveIngredient: (
+            id: number | string | null,
+            input: Schema["IngredientInput"],
+        ) =>
+            write(
+                "/api/inventory/ingredients" + (id === null ? "" : "/" + id),
+                id === null ? "POST" : "PUT",
+                input,
+            ),
         catalog: () =>
             send<InventoryCatalog>(request, "/api/inventory/catalog"),
         counts: (day: string) =>
