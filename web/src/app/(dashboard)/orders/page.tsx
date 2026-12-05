@@ -1,4 +1,5 @@
 "use client";
+import { ValidatedInput } from "@/components/ui/validated-control";
 import { Suspense, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -59,10 +60,11 @@ function OrderIncidents({ orderId }: { orderId?: string }) {
             >
                 <label className="grid gap-1">
                     Mã đơn hàng
-                    <input
+                    <ValidatedInput
                         className="min-h-11 rounded-md border bg-background px-3 py-2"
                         inputMode="numeric"
                         pattern="[1-9][0-9]*"
+                        title="Nhập mã đơn bằng số nguyên dương, không bắt đầu bằng 0."
                         maxLength={19}
                         value={input}
                         onChange={(event) => setInput(event.target.value)}

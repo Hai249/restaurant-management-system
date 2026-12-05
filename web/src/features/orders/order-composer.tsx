@@ -1,4 +1,5 @@
 "use client";
+import { ValidatedInput } from "@/components/ui/validated-control";
 
 import { useRef, useState } from "react";
 import { Plus, Send, Trash2, UtensilsCrossed } from "lucide-react";
@@ -305,7 +306,7 @@ export function OrderComposer({
                     </label>
                     <label className="grid min-w-0 gap-1 text-sm">
                         Ghi chú
-                        <input
+                        <ValidatedInput
                             aria-label="Ghi chú"
                             className="min-h-11 min-w-0 w-full rounded-md border bg-background px-3"
                             maxLength={500}

@@ -24,6 +24,7 @@ export function ChangePasswordForm() {
 
     const form = useForm<ChangePasswordValues>({
         resolver: zodResolver(changePasswordSchema),
+        mode: "onTouched",
         defaultValues: {
             currentPassword: "",
             newPassword: "",

@@ -1,3 +1,4 @@
+import { ValidatedSelect } from "@/components/ui/validated-control";
 import { createRequestKey } from "@/lib/request-key";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -64,7 +65,7 @@ export function ItemPicker({
                 <h2>{item.name}</h2>
                 <label>
                     Biến thể
-                    <select
+                    <ValidatedSelect
                         value={variantId}
                         onChange={(e) => variant(e.target.value)}
                         required
@@ -83,7 +84,7 @@ export function ItemPicker({
                                     " · Hết món"}
                             </option>
                         ))}
-                    </select>
+                    </ValidatedSelect>
                 </label>
                 {item.optionGroups.map((a) => {
                     const g = menu.optionGroups.find(

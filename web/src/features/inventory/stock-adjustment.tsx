@@ -1,4 +1,8 @@
 "use client";
+import {
+    ValidatedSelect,
+    ValidatedInput,
+} from "@/components/ui/validated-control";
 
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -127,7 +131,7 @@ export function StockAdjustment() {
                     >
                         <label className="grid gap-1">
                             Nguyên liệu
-                            <select
+                            <ValidatedSelect
                                 className={field}
                                 value={ingredientId}
                                 onChange={(e) => select(e.target.value)}
@@ -141,15 +145,25 @@ export function StockAdjustment() {
                                         {row.ma} · {row.ten}
                                     </option>
                                 ))}
-                            </select>
+                            </ValidatedSelect>
                         </label>
                         <div className="grid gap-3 sm:grid-cols-2">
                             <label className="grid gap-1">
                                 Số lượng thay đổi
                                 {unit?.ten ? " (" + unit.ten + ")" : ""}
-                                <input
+                                <ValidatedInput
                                     className={field}
                                     value={quantity}
+                                    issue={
+                                        quantity && !decimal.test(quantity)
+                                            ? "Nhập số có tối đa 20 chữ số phần nguyên và 8 chữ số thập phân."
+                                            : quantity &&
+                                                Number(
+                                                    quantity.replace(",", "."),
+                                                ) === 0
+                                              ? "Số lượng thay đổi phải khác 0."
+                                              : ""
+                                    }
                                     inputMode="text"
                                     maxLength={30}
                                     required
@@ -160,9 +174,23 @@ export function StockAdjustment() {
                             </label>
                             <label className="grid gap-1">
                                 Giá trị thay đổi (VND)
-                                <input
+                                <ValidatedInput
                                     className={field}
                                     value={value}
+                                    issue={
+                                        value && !decimal.test(value)
+                                            ? "Nhập giá trị có tối đa 20 chữ số phần nguyên và 8 chữ số thập phân."
+                                            : value &&
+                                                quantity &&
+                                                decimal.test(quantity) &&
+                                                Number(
+                                                    value.replace(",", "."),
+                                                ) !== 0 &&
+                                                value.startsWith("-") !==
+                                                    quantity.startsWith("-")
+                                              ? "Giá trị phải cùng dấu với số lượng hoặc bằng 0."
+                                              : ""
+                                    }
                                     inputMode="text"
                                     maxLength={30}
                                     required
@@ -170,15 +198,9 @@ export function StockAdjustment() {
                                 />
                             </label>
                         </div>
-                        {quantity && value && !validNumbers && (
-                            <p className="text-sm text-red-700">
-                                Số lượng phải khác 0. Giá trị phải cùng dấu với
-                                số lượng hoặc bằng 0. Tối đa 8 chữ số thập phân.
-                            </p>
-                        )}
                         <label className="grid gap-1">
                             Lý do
-                            <input
+                            <ValidatedInput
                                 className={field}
                                 value={reason}
                                 required
@@ -186,10 +208,7 @@ export function StockAdjustment() {
                                 onChange={(e) => setReason(e.target.value)}
                             />
                         </label>
-                        <Button
-                            className="min-h-11 justify-self-start"
-                            disabled={!item || !validNumbers || !reason.trim()}
-                        >
+                        <Button className="min-h-11 justify-self-start">
                             {command.isPending ? "Đang lưu…" : "Lưu điều chỉnh"}
                         </Button>
                     </fieldset>

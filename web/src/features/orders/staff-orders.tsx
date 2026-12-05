@@ -1,4 +1,8 @@
 "use client";
+import {
+    ValidatedInput,
+    ValidatedSelect,
+} from "@/components/ui/validated-control";
 import { VietnamDateField } from "@/components/vietnam-date-field";
 import { isoDate } from "@/lib/vietnam-date";
 import { useEffect, useState, useRef } from "react";
@@ -285,7 +289,7 @@ function Workspace({ account }: { account: string }) {
                                         <>
                                             <label>
                                                 Tên khách{" "}
-                                                <input
+                                                <ValidatedInput
                                                     required
                                                     value={name}
                                                     onChange={(e) =>
@@ -295,10 +299,11 @@ function Workspace({ account }: { account: string }) {
                                             </label>
                                             <label>
                                                 Điện thoại{" "}
-                                                <input
+                                                <ValidatedInput
                                                     required
                                                     type="tel"
                                                     pattern="[+]?[0-9 ]{8,20}"
+                                                    title="Nhập từ 8 đến 20 ký tự gồm số hoặc khoảng trắng. Có thể thêm dấu + ở đầu."
                                                     value={phone}
                                                     onChange={(e) =>
                                                         setPhone(e.target.value)
@@ -312,13 +317,14 @@ function Workspace({ account }: { account: string }) {
                                             />
                                             <label>
                                                 Giờ nhận
-                                                <input
+                                                <ValidatedInput
                                                     type="text"
                                                     required
                                                     placeholder="HH:mm"
                                                     maxLength={5}
                                                     value={pickupTime}
                                                     pattern="([01][0-9]|2[0-3]):[0-5][0-9]"
+                                                    title="Nhập giờ từ 00:00 đến 23:59 theo dạng HH:mm."
                                                     onChange={(e) => {
                                                         const field =
                                                             e.currentTarget;
@@ -338,7 +344,7 @@ function Workspace({ account }: { account: string }) {
                                     ) : (
                                         <label>
                                             Bàn đang mở{" "}
-                                            <select
+                                            <ValidatedSelect
                                                 required
                                                 value={session}
                                                 onChange={(e) =>
@@ -360,7 +366,7 @@ function Workspace({ account }: { account: string }) {
                                                         {t.name}
                                                     </option>
                                                 ))}
-                                            </select>
+                                            </ValidatedSelect>
                                         </label>
                                     )}
                                 </form>
@@ -534,7 +540,7 @@ function Workspace({ account }: { account: string }) {
                                         )}
                                     <label>
                                         Số lượng{" "}
-                                        <input
+                                        <ValidatedInput
                                             type="number"
                                             min={1}
                                             max={99}

@@ -1,3 +1,4 @@
+import { ValidatedInput } from "@/components/ui/validated-control";
 import { useState } from "react";
 import { ClipboardList, PencilLine, X } from "lucide-react";
 import styles from "./orders.module.css";
@@ -134,7 +135,7 @@ export function LivePortions({ orderCode }: { orderCode?: string } = {}) {
                 >
                     <label>
                         {editor.cancel ? "Lý do hủy" : "Ghi chú chế biến"}{" "}
-                        <input
+                        <ValidatedInput
                             value={value}
                             maxLength={editor.cancel ? 512 : 2000}
                             onChange={(e) => setValue(e.target.value)}
