@@ -92,7 +92,7 @@ function InventoryWorkspace() {
                         <Package size={22} /> Kho nguyên liệu
                     </h1>
                     <p className="text-sm text-muted-foreground">
-                        Dữ liệu Inventory API thật
+                        Danh mục, quy đổi và kiểm kê nguyên liệu
                     </p>
                 </div>
                 <Button
@@ -114,7 +114,7 @@ function InventoryWorkspace() {
                     variant={tab === "catalog" ? "default" : "ghost"}
                     onClick={() => setTab("catalog")}
                 >
-                    Nguyên liệu
+                    Danh mục kho
                 </Button>
                 <Button
                     variant={tab === "counts" ? "default" : "ghost"}
