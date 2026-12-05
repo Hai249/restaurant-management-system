@@ -43,6 +43,14 @@ Sửa phiếu sẽ giữ chi tiết gốc, chuyển phiếu cũ sang `HUY` và t
 
 Khoảng ngày bao gồm cả hai đầu mút. Báo cáo dùng snapshot đã chốt. Ngày chưa có snapshot trả danh sách ngày rỗng. Doanh thu thuần bằng tiền món cộng điều chỉnh có dấu trừ miễn thu. Tiền thu và tiền hoàn được tổng hợp riêng theo phương thức. Chi mua bằng tiền két nằm ở `drawerPurchases`. Lợi nhuận gộp bằng doanh thu thuần trừ giá vốn đã chốt. Bốn endpoint yêu cầu vai trò Manager và quyền `reporting.read`.
 
+## Bổ sung ngày 06/12/2026 · Hai nhiệm vụ UI còn thiếu
+
+### Danh mục kho
+
+Tại `/inventory` → **Danh mục kho**, tài khoản có `inventory.catalog.manage` có thể sửa nguyên liệu, ngừng dùng/khôi phục, sửa nhà cung cấp và cấu hình hệ số quy đổi. Bộ lọc Đang dùng/Ngừng dùng/Tất cả cho phép tìm lại nguyên liệu đã lưu trữ. Thao tác Ngừng dùng hoặc Khôi phục mở form để xem và xác nhận bằng **Lưu thay đổi**.
+
+Nguyên liệu và quy đổi chỉ ghi khi ngày bán ở `DANG_BAN`. Nhà cung cấp có thể sửa khi chưa mở ngày. API tiếp tục chặn ngừng dùng/đổi đơn vị chuẩn/đổi chế độ khi còn tồn hoặc có phát sinh; UI hiển thị lý do và giữ dữ liệu form. Hệ số quy đổi gửi dạng chuỗi thập phân (tối đa 6 chữ số lẻ), hệ số đơn vị chuẩn cố định bằng 1; phiếu nhập cũ giữ snapshot. Sau khi lưu, danh mục và số đếm được tải lại. Tài khoản chỉ có quyền kiểm kê mở thẳng tab số đếm và không gọi API quản lý danh mục.
+
 ## Bằng chứng kiểm thử
 
 Ngày 24/11/2026, bản phát triển dựa trên `develop@7756dd2` đã chạy các ca sau với SQL Server trong Docker.
