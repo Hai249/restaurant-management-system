@@ -7,12 +7,7 @@ test("a closed session loses guest access while the public menu stays readable",
 }) => {
     await mockPublicMenu(page);
     await page.route("**/api/public/guest-access/exchange", (r) =>
-        r.fulfill({
-            json: {
-                token: "only-for-this-session",
-                expiresAt: new Date(Date.now() + 60000).toISOString(),
-            },
-        }),
+        r.fulfill({ status: 204 }),
     );
     await page.route("**/api/public/guest-access/session", (r) =>
         r.fulfill({ status: 401, json: { code: "qr.token.revoked" } }),
@@ -36,6 +31,9 @@ for (const [status, code, message] of [
                 headers: { "Retry-After": "7" },
                 json: { code },
             }),
+        );
+        await page.route("**/api/public/guest-access/session", (route) =>
+            route.fulfill({ status: 401, json: { code: "qr.token.missing" } }),
         );
         await page.goto("/guest/T04#j=single-use");
         await expect(page).toHaveURL(/\/guest\/T04$/);

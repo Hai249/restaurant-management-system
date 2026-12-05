@@ -1,5 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { createRequestKey } from "@/lib/request-key";
+import {
+    guestHeaders,
+    readGuestStorage,
+    writeGuestStorage,
+} from "./guest-storage";
 
 type Line = {
     menuItemId: string;
@@ -8,17 +13,27 @@ type Line = {
     note: string;
     optionIds: string[];
 };
-type Receipt = { id: string; status: string };
+type Progress = {
+    status: string;
+    total: number;
+    served: number;
+    cancelled: number;
+};
+type Receipt = { id: string; status: string; progress?: Progress | null };
+type Request = { body: string; key: string };
+type SavedCheckout = { receipt: Receipt | null; request: Request | null };
 const statuses: Record<string, string> = {
     CHO_XAC_NHAN: "Chờ xác nhận",
     DA_XAC_NHAN: "Đã xác nhận",
     DA_TU_CHOI: "Đã từ chối",
     DA_HUY: "Đã hủy",
     HUY: "Đã hủy",
+    CHO_CHE_BIEN: "Chờ chế biến",
     DANG_LAM: "Đang chế biến",
+    SAN_SANG: "Sẵn sàng phục vụ",
     DA_PHUC_VU: "Đã phục vụ",
 };
-const finalStatuses = ["DA_TU_CHOI", "DA_HUY", "HUY", "DA_PHUC_VU"];
+const finalStatuses = ["DA_TU_CHOI", "DA_HUY", "HUY"];
 const endpoint = "/api/public/guest-access/batches";
 
 function waitMs(r: Response) {
@@ -27,7 +42,8 @@ function waitMs(r: Response) {
 }
 
 export function GuestCheckout({
-    token,
+    client,
+    grantId,
     count,
     total,
     lines,
@@ -36,7 +52,8 @@ export function GuestCheckout({
     onSoldOut,
     onBusy,
 }: {
-    token: string | null;
+    client: string | null;
+    grantId: string | null;
     count: number;
     total: number;
     lines: Line[];
@@ -45,14 +62,27 @@ export function GuestCheckout({
     onSoldOut: () => void;
     onBusy: (busy: boolean) => void;
 }) {
-    const [receipt, setReceipt] = useState<Receipt | null>(null);
+    const storageKey = grantId ? "guest-checkout:" + grantId : null;
+    const [saved] = useState(() =>
+        storageKey ? readGuestStorage<SavedCheckout>(storageKey) : null,
+    );
+    const [receipt, setReceipt] = useState<Receipt | null>(
+        saved?.receipt ?? null,
+    );
     const [message, setMessage] = useState("");
     const [tracking, setTracking] = useState("");
     const [busy, setBusy] = useState(false);
     const [until, setUntil] = useState(0);
     const [denied, setDenied] = useState(false);
     const [withdrawing, setWithdrawing] = useState(false);
-    const request = useRef<{ body: string; key: string } | null>(null);
+    const request = useRef<Request | null>(saved?.request ?? null);
+    useEffect(() => {
+        if (storageKey)
+            writeGuestStorage(storageKey, {
+                receipt,
+                request: request.current,
+            });
+    }, [storageKey, receipt]);
     const pending = useRef(false);
     useEffect(() => {
         if (!until) return;
@@ -66,7 +96,8 @@ export function GuestCheckout({
     const finished = !!receipt && finalStatuses.includes(receipt.status);
     useEffect(() => {
         // A poll still in flight must not overwrite the result of a cancellation.
-        if (!token || !id || denied || withdrawing || finished) return;
+        if (!client || !id || denied || withdrawing || finished) return;
+        const headers = guestHeaders(client);
         const controller = new AbortController();
         let timer: ReturnType<typeof setTimeout>;
         async function poll() {
@@ -75,9 +106,9 @@ export function GuestCheckout({
                 const res = await fetch(
                     endpoint + "/" + encodeURIComponent(id!),
                     {
-                        headers: { Authorization: "Guest " + token },
+                        headers,
                         signal: controller.signal,
-                        credentials: "omit",
+                        credentials: "same-origin",
                         cache: "no-store",
                     },
                 );
@@ -112,9 +143,9 @@ export function GuestCheckout({
             controller.abort();
             clearTimeout(timer);
         };
-    }, [token, id, denied, withdrawing, finished]);
+    }, [client, id, denied, withdrawing, finished]);
     async function withdraw() {
-        if (!token || !id || withdrawing) return;
+        if (!client || !id || withdrawing) return;
         setWithdrawing(true);
         setMessage("");
         try {
@@ -122,9 +153,9 @@ export function GuestCheckout({
                 endpoint + "/" + encodeURIComponent(id) + "/cancel",
                 {
                     method: "POST",
-                    credentials: "omit",
+                    credentials: "same-origin",
                     cache: "no-store",
-                    headers: { Authorization: "Guest " + token },
+                    headers: guestHeaders(client),
                 },
             );
             if (response.status === 401 || response.status === 403) {
@@ -156,7 +187,7 @@ export function GuestCheckout({
         }
     }
     async function send() {
-        if (!token || !count || !valid || pending.current || until || denied)
+        if (!client || !count || !valid || pending.current || until || denied)
             return;
         pending.current = true;
         setBusy(true);
@@ -170,12 +201,17 @@ export function GuestCheckout({
             });
             if (request.current?.body !== body)
                 request.current = { body, key: createRequestKey() };
+            if (storageKey)
+                writeGuestStorage(storageKey, {
+                    receipt,
+                    request: request.current,
+                });
             const response = await fetch(endpoint, {
                 method: "POST",
-                credentials: "omit",
+                credentials: "same-origin",
                 cache: "no-store",
                 headers: {
-                    Authorization: "Guest " + token,
+                    ...guestHeaders(client),
                     "Content-Type": "application/json",
                     "Idempotency-Key": request.current.key,
                 },
@@ -208,6 +244,8 @@ export function GuestCheckout({
                     "Thực đơn đã thay đổi. Kiểm tra món, giá và lựa chọn trước khi gửi lại.",
                 );
                 request.current = null;
+                if (storageKey)
+                    writeGuestStorage(storageKey, { receipt, request: null });
                 return;
             }
             if (!response.ok) throw Error();
@@ -216,6 +254,8 @@ export function GuestCheckout({
             setReceipt(data);
             setTracking("");
             request.current = null;
+            if (storageKey)
+                writeGuestStorage(storageKey, { receipt: data, request: null });
             onSent();
         } catch {
             setMessage(
@@ -236,7 +276,7 @@ export function GuestCheckout({
                 <>
                     <h2 className="font-bold">Giỏ món · {count} phần</h2>
                     <p>Tổng cộng {total.toLocaleString("vi-VN")} đ</p>
-                    {!token && (
+                    {!client && (
                         <p>
                             Giỏ tạm · Chưa gửi món. Hãy hỏi nhân viên nếu phiên
                             bàn chưa hỗ trợ gửi món.
@@ -251,7 +291,7 @@ export function GuestCheckout({
                     <button
                         className="rounded-lg bg-primary px-4 py-3 font-semibold text-white disabled:bg-slate-600"
                         disabled={
-                            !token ||
+                            !client ||
                             !valid ||
                             count > 50 ||
                             busy ||
@@ -265,13 +305,23 @@ export function GuestCheckout({
                 </>
             )}
             {message && <p role="alert">{message}</p>}
-            {receipt && token && (
+            {receipt && !denied && grantId && (
                 <p aria-live="polite">
-                    Đợt vừa gửi · {statuses[receipt.status] ?? receipt.status}
+                    Đợt vừa gửi ·{" "}
+                    {statuses[receipt.progress?.status ?? receipt.status] ??
+                        receipt.status}
+                    {receipt.progress && receipt.progress.cancelled > 0 && (
+                        <>
+                            {" "}
+                            · Đã phục vụ {receipt.progress.served}/
+                            {receipt.progress.total} phần · Hủy{" "}
+                            {receipt.progress.cancelled} phần
+                        </>
+                    )}
                 </p>
             )}
             {tracking && <p aria-live="polite">{tracking}</p>}
-            {token && !denied && receipt?.status === "CHO_XAC_NHAN" && (
+            {client && !denied && receipt?.status === "CHO_XAC_NHAN" && (
                 <button
                     className="min-h-11 rounded-lg px-3 text-sm underline disabled:opacity-60"
                     disabled={withdrawing || busy}

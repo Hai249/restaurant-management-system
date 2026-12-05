@@ -12,6 +12,6 @@ public sealed record ReportDay(Guid DayId, DateOnly Date, decimal Charges, decim
     decimal Receipts, decimal Refunds, decimal DrawerPurchases, decimal Cost, decimal GrossProfit, IReadOnlyList<CashMovement> Methods);
 public sealed record SoldItem(string Name, int Portions, decimal Charges);
 public sealed record ClosingStock(Guid DayId, long IngredientId, long? UnitId, decimal OpeningQuantity,
-    decimal? ClosingQuantity, decimal? ClosingValue, decimal? Usage, decimal? Cost);
+    decimal? ClosingQuantity, decimal? ClosingValue, decimal? Usage, decimal? Cost, string? IngredientName = null, string? UnitName = null);
 public sealed record BusinessReport(DateOnly From, DateOnly To, IReadOnlyList<ReportDay> Days, decimal NetRevenue, decimal Cost,
     decimal GrossProfit, decimal DrawerPurchases, IReadOnlyList<CashMovement> Methods, IReadOnlyList<SoldItem> Items, IReadOnlyList<ClosingStock> Stock);

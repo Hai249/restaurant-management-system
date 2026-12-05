@@ -32,6 +32,32 @@ public sealed class InventoryPurchaseReplaySqlServerTests : DayLedgerSqlFixture
     }
 
     [SqlServerFact]
+    public async Task Draft_edits_replace_lines_and_reject_stale_or_posted_changes()
+    {
+        await using var scope = services!.CreateAsyncScope();
+        var provider = scope.ServiceProvider;
+        var stock = provider.GetRequiredService<IInventory>();
+        var (ingredient, unit) = await MaterialAsync(provider, "RICE", expense: true);
+        var original = new PurchaseInput(day, null, false, "Original", [new(ingredient, unit, 2, 5)]);
+        var draft = await stock.DraftAsync(original, actor, Guid.NewGuid(), default);
+        var id = draft.Id!.Value;
+        var before = (await stock.PurchaseAsync(id, default))!.Header;
+        var update = new PurchaseEdit(original with { CashDrawer = true, Lines = [new(ingredient, unit, 3, 5)] }, before.Version);
+        Assert.Equal(id, (await stock.UpdateDraftAsync(id, update, default)).Id);
+        var edited = (await stock.PurchaseAsync(id, default))!;
+        Assert.Equal(15, edited.Total);
+        Assert.True(edited.Header.CashDrawer);
+        Assert.Single(edited.Lines);
+        Assert.Equal("inventory.write.conflict", (await stock.UpdateDraftAsync(id, update, default)).Error);
+        Assert.Equal("inventory.write.conflict", (await stock.TransitionAsync(id, day, true, default, before.Version)).Error);
+        var invalid = new PurchaseEdit(original with { Lines = [new(ingredient, -1, 1, 5)] }, edited.Header.Version);
+        Assert.Equal("inventory.reference.not_found", (await stock.UpdateDraftAsync(id, invalid, default)).Error);
+        Assert.Equal(15, (await stock.PurchaseAsync(id, default))!.Total);
+        Assert.Null((await stock.TransitionAsync(id, day, true, default, edited.Header.Version)).Error);
+        Assert.Equal("inventory.purchase.invalid_transition", (await stock.UpdateDraftAsync(id, update, default)).Error);
+    }
+
+    [SqlServerFact]
     public async Task Draft_retry_returns_the_original_receipt_after_its_day_closes()
     {
         await using var scope = services!.CreateAsyncScope();

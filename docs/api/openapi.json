@@ -2128,7 +2128,19 @@
               }
             }
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "X-Guest-Client",
+            "in": "header",
+            "required": false,
+            "description": "Browser tab ID used to select the guest's HttpOnly cookie. The ID alone does not authorize access.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
       }
     },
     "/api/catalog/availability": {
@@ -3736,6 +3748,76 @@
             }
           }
         }
+      },
+      "put": {
+        "tags": [
+          "Inventory"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PurchaseEdit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "description": "Replace an open day's draft using its current version. A stale version returns 409."
       }
     },
     "/api/inventory/purchases/{id}/post": {
@@ -4978,6 +5060,9 @@
           },
           "429": {
             "description": "Too Many Requests"
+          },
+          "204": {
+            "description": "No Content"
           }
         },
         "requestBody": {
@@ -4989,7 +5074,19 @@
               }
             }
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "X-Guest-Client",
+            "in": "header",
+            "required": false,
+            "description": "Browser tab ID. If supplied, exchange sets a Secure HttpOnly cookie and returns 204 instead of a token body.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
       }
     },
     "/api/public/guest-access/session": {
@@ -5016,7 +5113,19 @@
             "description": "Too Many Requests"
           }
         },
-        "description": "Requires the session-scoped Authorization: Guest <token> header."
+        "description": "Requires the session-scoped Authorization: Guest <token> header.",
+        "parameters": [
+          {
+            "name": "X-Guest-Client",
+            "in": "header",
+            "required": false,
+            "description": "Browser tab ID used to select the guest's HttpOnly cookie. The ID alone does not authorize access.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
       }
     },
     "/api/reporting/daily": {
@@ -6213,6 +6322,16 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "X-Guest-Client",
+            "in": "header",
+            "required": false,
+            "description": "Browser tab ID used to select the guest's HttpOnly cookie. The ID alone does not authorize access.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         ],
         "requestBody": {
@@ -6305,6 +6424,16 @@
               "type": "integer",
               "format": "int64"
             }
+          },
+          {
+            "name": "X-Guest-Client",
+            "in": "header",
+            "required": false,
+            "description": "Browser tab ID used to select the guest's HttpOnly cookie. The ID alone does not authorize access.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         ],
         "responses": {
@@ -6367,6 +6496,16 @@
               "type": "integer",
               "format": "int64"
             }
+          },
+          {
+            "name": "X-Guest-Client",
+            "in": "header",
+            "required": false,
+            "description": "Browser tab ID used to select the guest's HttpOnly cookie. The ID alone does not authorize access.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         ],
         "responses": {
@@ -6421,6 +6560,47 @@
             }
           }
         }
+      }
+    },
+    "/api/billing/invoice-lookup": {
+      "get": {
+        "tags": [
+          "Billing"
+        ],
+        "operationId": "BillingInvoiceLookup",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoiceView"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "description": "Looks up an invoice by displayed DH order code or HD invoice number, including closed orders."
       }
     }
   },
@@ -7953,6 +8133,12 @@
               "null",
               "string"
             ]
+          },
+          "adjustments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BillAdjustment"
+            }
           }
         }
       },
@@ -8633,7 +8819,8 @@
           "supplierId",
           "note",
           "createdAt",
-          "actor"
+          "actor",
+          "version"
         ],
         "type": "object",
         "properties": {
@@ -8677,6 +8864,10 @@
           "actor": {
             "type": "string",
             "format": "uuid"
+          },
+          "version": {
+            "type": "string",
+            "format": "byte"
           }
         }
       },
@@ -8772,6 +8963,13 @@
           "dayId": {
             "type": "string",
             "format": "uuid"
+          },
+          "version": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "byte"
           }
         }
       },
@@ -9825,6 +10023,13 @@
           "canSubmitOrders": {
             "type": "boolean",
             "default": false
+          },
+          "grantId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           }
         }
       },
@@ -10024,6 +10229,18 @@
               "string"
             ],
             "format": "double"
+          },
+          "ingredientName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "unitName": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -11200,6 +11417,114 @@
           },
           "status": {
             "type": "string"
+          },
+          "progress": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/GuestBatchProgress"
+              }
+            ]
+          }
+        }
+      },
+      "BillAdjustment": {
+        "required": [
+          "id",
+          "amount",
+          "reason",
+          "businessDayId",
+          "approvedBy",
+          "createdAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "amount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "businessDayId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "approvedBy": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "PurchaseEdit": {
+        "required": [
+          "purchase",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "purchase": {
+            "$ref": "#/components/schemas/PurchaseInput"
+          },
+          "version": {
+            "type": "string",
+            "format": "byte"
+          }
+        }
+      },
+      "GuestBatchProgress": {
+        "required": [
+          "status",
+          "total",
+          "served",
+          "cancelled"
+        ],
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string"
+          },
+          "total": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "served": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "cancelled": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
           }
         }
       }

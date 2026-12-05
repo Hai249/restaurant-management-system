@@ -11,21 +11,22 @@ test("verified guest retries a limited batch and tracks it at 360px", async ({
     });
     await mockPublicMenu(page);
     const api = "**/api/public/guest-access/";
-    await page.route(api + "exchange", (r) =>
+    await page.route(api + "exchange", (r) => r.fulfill({ status: 204 }));
+    await page.route(api + "session", (r) =>
         r.fulfill({
             json: {
-                token: "grant",
+                tableName: "Bàn 1",
+                canSubmitOrders: true,
+                grantId: "grant",
                 expiresAt: new Date(Date.now() + 90000).toISOString(),
             },
         }),
     );
-    await page.route(api + "session", (r) =>
-        r.fulfill({ json: { tableName: "Bàn 1", canSubmitOrders: true } }),
-    );
     const keys: string[] = [];
     await page.route(api + "batches", async (r) => {
-        expect(await r.request().headerValue("Authorization")).toBe(
-            "Guest grant",
+        expect(await r.request().headerValue("Authorization")).toBeNull();
+        expect(await r.request().headerValue("X-Guest-Client")).toMatch(
+            /^[\da-f-]{36}$/,
         );
         keys.push((await r.request().headerValue("Idempotency-Key"))!);
         const portion = {
@@ -109,16 +110,16 @@ test("an unavailable variant can be removed after the server rejects a cart", as
 }) => {
     await mockPublicMenu(page);
     const api = "**/api/public/guest-access/";
-    await page.route(api + "exchange", (r) =>
+    await page.route(api + "exchange", (r) => r.fulfill({ status: 204 }));
+    await page.route(api + "session", (r) =>
         r.fulfill({
             json: {
-                token: "grant",
-                expiresAt: new Date(Date.now() + 60000).toISOString(),
+                tableName: "Bàn 1",
+                canSubmitOrders: true,
+                grantId: "grant",
+                expiresAt: new Date(Date.now() + 90000).toISOString(),
             },
         }),
-    );
-    await page.route(api + "session", (r) =>
-        r.fulfill({ json: { tableName: "Bàn 1", canSubmitOrders: true } }),
     );
     await page.route(api + "batches", async (r) => {
         await page.route("**/api/public/menu", (r) =>

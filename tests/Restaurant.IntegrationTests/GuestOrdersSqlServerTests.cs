@@ -11,6 +11,10 @@ using Microsoft.Extensions.DependencyInjection;
 using Restaurant.Api.Configuration;
 using Restaurant.Modules.Catalog.Application;
 using Restaurant.Modules.Identity.Infrastructure.Persistence;
+using Restaurant.Modules.Billing.Application;
+using Restaurant.Modules.Fulfillment.Domain;
+using Restaurant.Modules.Fulfillment.Infrastructure.Persistence;
+using Restaurant.Modules.Seating.Presentation;
 using Restaurant.Modules.Sales.Application;
 using Restaurant.Modules.Sales.Domain;
 using Restaurant.Modules.Sales.Infrastructure.Persistence;
@@ -121,6 +125,107 @@ public sealed class GuestOrdersSqlServerTests : IAsyncLifetime
         Assert.Null(result.Error);
         using var confirmed = await TrackAsync(client, original.Token, receipt.Id);
         Assert.Equal("DA_XAC_NHAN", (await confirmed.Content.ReadFromJsonAsync<GuestBatchReceipt>())!.Status);
+    }
+
+    [SqlServerFact]
+    public async Task Browser_cookie_resumes_guest_access_and_is_removed_when_the_table_closes()
+    {
+        var session = await OpenAsync("HAI_DEMO_01");
+        await using var scope = Services.CreateAsyncScope();
+        var access = scope.ServiceProvider.GetRequiredService<IGuestAccess>();
+        var invite = (await access.InviteAsync(session, manager, default)).Value!;
+        using var client = factory!.CreateClient(new() { BaseAddress = new Uri("https://localhost") });
+        var tab = Guid.NewGuid().ToString("D");
+        client.DefaultRequestHeaders.Add(GuestBrowserAccess.ClientHeader, tab);
+        using var response = await client.PostAsJsonAsync(GuestApi + "/exchange", new GuestExchange(invite.TableCode, invite.JoinCode));
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        var cookie = Assert.Single(response.Headers.GetValues("Set-Cookie"));
+        Assert.Contains("httponly", cookie, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("secure", cookie, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("samesite=strict", cookie, StringComparison.OrdinalIgnoreCase);
+        var grant = await client.GetFromJsonAsync<GuestSession>(GuestApi + "/session");
+        Assert.NotNull(grant?.GrantId);
+        Assert.Equal(grant, await client.GetFromJsonAsync<GuestSession>(GuestApi + "/session"));
+        client.DefaultRequestHeaders.Remove(GuestBrowserAccess.ClientHeader);
+        using var noTab = await client.GetAsync(GuestApi + "/session");
+        Assert.Equal(HttpStatusCode.Unauthorized, noTab.StatusCode);
+        client.DefaultRequestHeaders.Add(GuestBrowserAccess.ClientHeader, tab);
+        Assert.Null((await CloseAsync(session)).Error);
+        using var revoked = await client.GetAsync(GuestApi + "/session");
+        await AssertUnauthorizedAsync(revoked, "qr.token.revoked");
+        Assert.Contains("expires=", Assert.Single(revoked.Headers.GetValues("Set-Cookie")), StringComparison.OrdinalIgnoreCase);
+    }
+
+    [SqlServerFact]
+    public async Task Guest_progress_follows_the_latest_attempt_and_invoice_lookup_uses_the_displayed_code()
+    {
+        var session = await OpenAsync("HAI_DEMO_01");
+        var guest = await GuestAsync(session);
+        using var client = factory!.CreateClient();
+        var receipt = await SubmitReceiptAsync(client, guest.Token);
+        await using var scope = Services.CreateAsyncScope();
+        var provider = scope.ServiceProvider;
+        var sales = provider.GetRequiredService<SalesDbContext>();
+        var order = await sales.Orders.AsNoTracking().SingleAsync();
+        var batch = await sales.Batches.AsNoTracking().SingleAsync();
+        var commands = provider.GetRequiredService<IOrderCommands>();
+        Assert.Null((await commands.ConfirmBatchAsync(new(order.Id, batch.SoDot, manager), default)).Error);
+        var portion = await sales.Portions.AsNoTracking().SingleAsync();
+        var fulfillment = provider.GetRequiredService<FulfillmentDbContext>();
+        var now = DateTime.UtcNow;
+        var ticket = PhieuCheBien.CreateInitial(portion.Id, portion.TramChot, now).Value!;
+        fulfillment.Tickets.Add(ticket);
+        await fulfillment.SaveChangesAsync();
+        async Task AssertProgress(string expected, int served = 0)
+        {
+            var actual = (await TrackReceiptAsync(client, guest.Token, receipt.Id)).Progress;
+            Assert.Equal(new GuestBatchProgress(expected, 1, served, 0), actual);
+        }
+        await AssertProgress("CHO_CHE_BIEN");
+        Assert.True(ticket.Start(manager, now).Succeeded);
+        await fulfillment.SaveChangesAsync();
+        await AssertProgress("DANG_LAM");
+        Assert.True(ticket.MarkReady(manager, now).Succeeded);
+        await fulfillment.SaveChangesAsync();
+        await AssertProgress("SAN_SANG");
+        Assert.True(ticket.Deliver(manager, now).Succeeded);
+        await fulfillment.SaveChangesAsync();
+        await AssertProgress("DA_PHUC_VU", 1);
+
+        var incident = SuCoMon.Report(ticket.Id, "Remake requested", manager, Guid.NewGuid(), now).Value!;
+        fulfillment.Add(incident);
+        await fulfillment.SaveChangesAsync();
+        Assert.True(incident.Decide(IncidentDecision.Remake, "Approved", manager, now).Succeeded);
+        var remake = ticket.ResolveIncident(incident, manager, now).Value!;
+        fulfillment.Add(remake);
+        await fulfillment.SaveChangesAsync();
+        await AssertProgress("CHO_CHE_BIEN");
+        Assert.True(remake.Start(manager, now).Succeeded);
+        Assert.True(remake.MarkReady(manager, now).Succeeded);
+        Assert.True(remake.Deliver(manager, now).Succeeded);
+        await fulfillment.SaveChangesAsync();
+
+        var ledger = provider.GetRequiredService<IBillingLedger>();
+        var invoiceId = (await ledger.ForOrderAsync(order.Id, default))!.Value;
+        var bill = (await ledger.FindAsync(invoiceId, default))!;
+        var amount = (long)bill.Due;
+        Assert.Null((await ledger.CollectAsync(invoiceId, new(bill.BusinessDayId, "TIEN_MAT", amount, amount, null),
+            manager, Guid.NewGuid(), default)).Error);
+        Assert.Null((await provider.GetRequiredService<ICloseOrder>().CloseAsync(order.Id, bill.BusinessDayId, default)).Error);
+        await AssertProgress("DA_PHUC_VU", 1);
+
+        var lookup = "/api/billing/invoice-lookup?code=";
+        using var unauthorized = await client.GetAsync(lookup + order.MaDon);
+        Assert.Equal(HttpStatusCode.Unauthorized, unauthorized.StatusCode);
+        using var login = await client.PostAsJsonAsync("/api/identity/login",
+            new { userName = "demo.manager", password = configuration!["DemoSeed:Password"] });
+        login.EnsureSuccessStatusCode();
+        using var auth = JsonDocument.Parse(await login.Content.ReadAsStringAsync());
+        client.DefaultRequestHeaders.Authorization = new("Bearer", auth.RootElement.GetProperty("accessToken").GetString());
+        var byOrderCode = await client.GetFromJsonAsync<InvoiceView>(lookup + order.MaDon.ToLowerInvariant());
+        Assert.Equal(order.Id, byOrderCode!.OrderId);
+        var byInvoiceNumber = await client.GetFromJsonAsync<InvoiceView>(lookup + byOrderCode.Number);
+        Assert.Equal(byOrderCode.Id, byInvoiceNumber!.Id);
     }
 
     [SqlServerFact]

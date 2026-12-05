@@ -4,18 +4,55 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Plus, Minus, User } from "lucide-react";
 import { MenuPhoto } from "@/features/catalog/menu-photo";
-import { GuestAccessStatus } from "./guest-access";
+import { useGuestAccess } from "./guest-access";
+import {
+    guestHeaders,
+    readGuestStorage,
+    writeGuestStorage,
+} from "./guest-storage";
 import { GuestCheckout } from "./guest-checkout";
 import { cn } from "@/lib/utils";
 
 import type { components } from "@/lib/api/generated";
 type PublicMenu = components["schemas"]["PublicMenu"];
+type Cart = Record<string, { quantity: number; note: string }>;
+type Options = Record<string, string[]>;
+
 export function GuestMenu({ tableCode }: { tableCode: string }) {
+    const session = useGuestAccess(tableCode);
+    return (
+        <GuestMenuContent
+            key={session.access?.grantId ?? tableCode}
+            tableCode={tableCode}
+            {...session}
+        />
+    );
+}
+
+function GuestMenuContent({
+    tableCode,
+    access,
+    message,
+    pending,
+}: { tableCode: string } & ReturnType<typeof useGuestAccess>) {
     const [sending, setSending] = useState(false);
     const [search, setSearch] = useState("");
-    const [token, setToken] = useState<string | null>(null);
-    const [menuToken, setMenuToken] = useState<string | null>(null);
-    const [selected, setSelected] = useState<Record<string, string[]>>({});
+    const cartKey = access ? "guest-cart:" + access.grantId : null;
+    const [draft] = useState(() =>
+        cartKey
+            ? readGuestStorage<{ cart: Cart; selected: Options }>(cartKey)
+            : null,
+    );
+    const [cart, setCart] = useState<Cart>(draft?.cart ?? {});
+    const [selected, setSelected] = useState<Options>(draft?.selected ?? {});
+    useEffect(() => {
+        if (cartKey)
+            writeGuestStorage(
+                cartKey,
+                Object.keys(cart).length ? { cart, selected } : null,
+            );
+    }, [cartKey, cart, selected]);
+    const client = access?.connected ? access.client : null;
     const [menu, setMenu] = useState<PublicMenu | null>(null),
         [error, fail] = useState(""),
         [attempt, retry] = useState(0);
@@ -24,11 +61,9 @@ export function GuestMenu({ tableCode }: { tableCode: string }) {
         async function load() {
             try {
                 const res = await fetch("/api/public/menu", {
-                    headers: menuToken
-                        ? { Authorization: "Guest " + menuToken }
-                        : undefined,
+                    headers: client ? guestHeaders(client) : undefined,
                     signal: c.signal,
-                    credentials: "omit",
+                    credentials: "same-origin",
                     cache: "no-store",
                 });
                 if (res.status === 429)
@@ -55,7 +90,7 @@ export function GuestMenu({ tableCode }: { tableCode: string }) {
         }
         void load();
         return () => c.abort();
-    }, [attempt, menuToken]);
+    }, [attempt, client]);
     const menuItems =
         menu?.groups.flatMap((g) =>
             g.items.flatMap((i) =>
@@ -70,9 +105,6 @@ export function GuestMenu({ tableCode }: { tableCode: string }) {
                 })),
             ),
         ) ?? [];
-    const [cart, setCart] = useState<
-        Record<string, { quantity: number; note: string }>
-    >({});
     const [activeCategory, setActiveCategory] = useState("ALL");
     const categories = [
         { key: "ALL", label: "Tất cả" },
@@ -171,11 +203,9 @@ export function GuestMenu({ tableCode }: { tableCode: string }) {
             </div>
 
             <div className="px-4 pt-3">
-                <GuestAccessStatus
-                    tableCode={tableCode}
-                    onToken={setToken}
-                    onAccessToken={setMenuToken}
-                />
+                <p role="status" className="text-xs">
+                    {message}
+                </p>
                 {error && (
                     <p role="alert">
                         {error}{" "}
@@ -228,7 +258,7 @@ export function GuestMenu({ tableCode }: { tableCode: string }) {
             {/* Menu List */}
             <section aria-label="Thực đơn">
                 <fieldset
-                    disabled={sending}
+                    disabled={sending || pending}
                     aria-label="Thực đơn"
                     className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-3 lg:gap-5"
                 >
@@ -409,7 +439,8 @@ export function GuestMenu({ tableCode }: { tableCode: string }) {
 
             <GuestCheckout
                 onBusy={setSending}
-                token={token}
+                client={access?.canSubmit ? client : null}
+                grantId={access?.grantId ?? null}
                 count={cartItemsCount}
                 total={cartTotalPrice}
                 lines={menuItems
@@ -433,29 +464,31 @@ export function GuestMenu({ tableCode }: { tableCode: string }) {
                     ),
                 )}
                 onSent={() => {
+                    if (cartKey) writeGuestStorage(cartKey, null);
                     setCart({});
                     setSelected({});
                 }}
                 onSoldOut={() => retry((n) => n + 1)}
             />
-            {Object.keys(cart)
-                .filter((id) => !menuItems.some((d) => d.id === id))
-                .map((id) => (
-                    <p role="alert" key={id}>
-                        Một món trong giỏ đã ngừng bán.{" "}
-                        <button
-                            onClick={() =>
-                                setCart((prev) => {
-                                    const next = { ...prev };
-                                    delete next[id];
-                                    return next;
-                                })
-                            }
-                        >
-                            Bỏ món hết
-                        </button>
-                    </p>
-                ))}
+            {menu &&
+                Object.keys(cart)
+                    .filter((id) => !menuItems.some((d) => d.id === id))
+                    .map((id) => (
+                        <p role="alert" key={id}>
+                            Một món trong giỏ đã ngừng bán.{" "}
+                            <button
+                                onClick={() =>
+                                    setCart((prev) => {
+                                        const next = { ...prev };
+                                        delete next[id];
+                                        return next;
+                                    })
+                                }
+                            >
+                                Bỏ món hết
+                            </button>
+                        </p>
+                    ))}
         </main>
     );
 }

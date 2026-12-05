@@ -128,7 +128,7 @@ internal sealed class GuestAccess(SeatingDbContext db, TimeProvider clock, IBusi
     {
         var result = await ResolveAsync(token, ct);
         return result.Value is { } grant
-            ? SeatingResult<GuestSession>.Ok(new(grant.TableName, grant.ExpiresAt, true))
+            ? SeatingResult<GuestSession>.Ok(new(grant.TableName, grant.ExpiresAt, true, grant.Id))
             : SeatingResult<GuestSession>.Fail(result.Error!);
     }
 

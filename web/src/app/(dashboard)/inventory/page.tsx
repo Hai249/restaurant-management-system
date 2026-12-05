@@ -12,6 +12,11 @@ import { createInventoryApi, type StockCount } from "@/features/inventory/api";
 import { useAuth } from "@/components/auth/auth-provider";
 import { usePermissions } from "@/components/permission-provider";
 import { StockAdjustment } from "@/features/inventory/stock-adjustment";
+import {
+    InventoryCatalogForms,
+    inventoryModes,
+} from "@/features/inventory/inventory-catalog-forms";
+import { InventoryPurchases } from "@/features/inventory/inventory-purchases";
 import { displayDate } from "@/lib/vietnam-date";
 
 export default function InventoryPage() {
@@ -31,6 +36,7 @@ function InventoryWorkspace() {
     const canEnter = can("inventory.counts.enter");
     const canApprove = can("inventory.counts.approve");
     const canCount = canEnter || canApprove;
+    const canPurchase = can("inventory.purchases.manage");
     const canAdjust =
         user?.roles.includes("Manager") && can("inventory.adjustments.approve");
     const currentDay = useQuery({
@@ -43,13 +49,21 @@ function InventoryWorkspace() {
         !currentDay.isError && currentDay.data?.status === "DANG_BAN";
     const api = createInventoryApi();
     const client = useQueryClient();
-    const [tab, setTab] = useState<"catalog" | "counts" | "adjust">(
-        canCatalog ? "catalog" : canCount ? "counts" : "adjust",
+    const [tab, setTab] = useState<
+        "catalog" | "purchases" | "counts" | "adjust"
+    >(
+        canCatalog
+            ? "catalog"
+            : canPurchase
+              ? "purchases"
+              : canCount
+                ? "counts"
+                : "adjust",
     );
     const catalog = useQuery({
         queryKey: ["inventory", "catalog"],
         queryFn: api.catalog,
-        enabled: tab === "catalog" && canCatalog,
+        enabled: (tab === "catalog" || tab === "purchases") && canCatalog,
         retry: false,
     });
     const counts = useQuery({
@@ -121,8 +135,15 @@ function InventoryWorkspace() {
                     aria-label="Tải lại kho"
                     title="Tải lại kho"
                     onClick={() => {
-                        if (tab === "catalog" && canCatalog)
+                        if (
+                            (tab === "catalog" || tab === "purchases") &&
+                            canCatalog
+                        )
                             void catalog.refetch();
+                        if (tab === "purchases")
+                            void client.invalidateQueries({
+                                queryKey: ["inventory", "purchases"],
+                            });
                         void currentDay.refetch();
                         if (tab === "counts" && canCount && day)
                             void counts.refetch();
@@ -138,6 +159,14 @@ function InventoryWorkspace() {
                         onClick={() => setTab("catalog")}
                     >
                         Nguyên liệu
+                    </Button>
+                )}
+                {canPurchase && (
+                    <Button
+                        variant={tab === "purchases" ? "default" : "ghost"}
+                        onClick={() => setTab("purchases")}
+                    >
+                        Phiếu nhập
                     </Button>
                 )}
                 {canCount && (
@@ -157,6 +186,14 @@ function InventoryWorkspace() {
                     </Button>
                 )}
             </div>
+            {tab === "purchases" && canPurchase && (
+                <InventoryPurchases
+                    key={day}
+                    dayId={day}
+                    dayOpen={dayOpen}
+                    catalog={catalog.data}
+                />
+            )}
             {tab === "adjust" && user && canAdjust && (
                 <StockAdjustment key={user.id} />
             )}
@@ -168,11 +205,13 @@ function InventoryWorkspace() {
                     {message}
                 </p>
             )}
-            {tab === "catalog" && catalog.isError && (
-                <p role="alert" className="text-red-700">
-                    {catalog.error.message}
-                </p>
-            )}
+            {(tab === "catalog" || tab === "purchases") &&
+                canCatalog &&
+                catalog.isError && (
+                    <p role="alert" className="text-red-700">
+                        {catalog.error.message}
+                    </p>
+                )}
             {error && (
                 <p
                     role="alert"
@@ -181,7 +220,14 @@ function InventoryWorkspace() {
                     {error}
                 </p>
             )}
-            {tab === "catalog" && (
+            {tab === "catalog" && canCatalog && catalog.data && (
+                <InventoryCatalogForms
+                    catalog={catalog.data}
+                    dayId={dayOpen ? day : null}
+                    refresh={catalog.refetch}
+                />
+            )}
+            {tab === "catalog" && canCatalog && (
                 <div className="overflow-x-auto rounded border bg-white">
                     <table className="w-full text-sm">
                         <thead>
@@ -205,7 +251,10 @@ function InventoryWorkspace() {
                                                 unit.id === item.donViChuanId,
                                         )?.ten ?? "Chưa rõ"}
                                     </td>
-                                    <td className="p-3">{item.cheDo}</td>
+                                    <td className="p-3">
+                                        {inventoryModes[item.cheDo ?? ""] ??
+                                            item.cheDo}
+                                    </td>
                                 </tr>
                             ))}
                         </tbody>
