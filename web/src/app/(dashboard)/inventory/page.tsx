@@ -27,6 +27,7 @@ function InventoryWorkspace() {
     const { can } = usePermissions();
     const canAdjust =
         user?.roles.includes("Manager") && can("inventory.adjustments.approve");
+    const canManageCatalog = can("inventory.catalog.manage");
     const currentDay = useQuery({
         queryKey: ["stock-adjustment", "day"],
         queryFn: ({ signal }) =>
@@ -42,6 +43,7 @@ function InventoryWorkspace() {
         queryKey: ["inventory", "catalog"],
         queryFn: api.catalog,
         retry: false,
+        enabled: canManageCatalog,
     });
     const counts = useQuery({
         queryKey: ["inventory", "counts", day],
@@ -97,7 +99,7 @@ function InventoryWorkspace() {
                     aria-label="Tải lại kho"
                     title="Tải lại kho"
                     onClick={() => {
-                        void catalog.refetch();
+                        if (canManageCatalog) void catalog.refetch();
                         void currentDay.refetch();
                         if (tab === "counts" && day) void counts.refetch();
                     }}
