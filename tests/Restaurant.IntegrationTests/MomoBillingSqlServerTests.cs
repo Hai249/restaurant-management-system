@@ -65,16 +65,20 @@ public sealed class MomoBillingSqlServerTests : DayLedgerSqlFixture
         await db.SaveChangesAsync();
         var recovery = new MomoPayments(cfg, new GatewayFactory(), db, ledger);
         var next = Guid.NewGuid();
-        Assert.Equal(200, ((IStatusCodeHttpResult)await recovery.Start(invoice.Id, new(day, 5000), actor, next, default)).StatusCode);
+        Assert.Equal(502, ((IStatusCodeHttpResult)await recovery.Start(invoice.Id, new(day, 5000), actor, next, default)).StatusCode);
         Assert.Equal(5000, (await ledger.FindAsync(invoice.Id, default))!.Reserved);
+        Assert.Equal(200, ((IStatusCodeHttpResult)await recovery.Resume(next.ToString("N"), default)).StatusCode);
+        Assert.Equal(2, (await ledger.FindAsync(invoice.Id, default))!.Payments.Count);
         Assert.Equal(204, ((IStatusCodeHttpResult)await recovery.Query(next.ToString("N"), default)).StatusCode);
         var reconciled = (await ledger.FindAsync(invoice.Id, default))!;
         Assert.Equal(0, reconciled.Due);
         Assert.Equal(2, reconciled.Documents.Count);
+        Assert.Equal(409, ((IStatusCodeHttpResult)await recovery.Resume(next.ToString("N"), default)).StatusCode);
     }
 
     private sealed class GatewayFactory : HttpMessageHandler, IHttpClientFactory
     {
+        private int createAttempts;
         public HttpClient CreateClient(string name) => new(this, disposeHandler: false);
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
@@ -82,10 +86,15 @@ public sealed class MomoBillingSqlServerTests : DayLedgerSqlFixture
             var fields = body.RootElement;
             Assert.Equal("test-payment.momo.vn", request.RequestUri!.Host);
             Assert.Equal(64, fields.GetProperty("signature").GetString()!.Length);
+            if (request.RequestUri.AbsolutePath.EndsWith("/create", StringComparison.Ordinal))
+            {
+                Assert.Equal(5000, fields.GetProperty("amount").GetInt64());
+                if (++createAttempts == 1) throw new HttpRequestException("Simulated gateway connection failure");
+            }
             return new HttpResponseMessage(HttpStatusCode.OK)
             {
                 Content = JsonContent.Create(new MomoReply("merchant", fields.GetProperty("orderId").GetString()!,
-                    fields.GetProperty("requestId").GetString()!, 0, "https://test-payment.momo.vn/test", 5000, 200))
+                    fields.GetProperty("requestId").GetString()!, 0, "https://test.momo.vn/test", 5000, 200))
             };
         }
     }

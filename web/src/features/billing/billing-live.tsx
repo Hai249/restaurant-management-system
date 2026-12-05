@@ -62,7 +62,30 @@ function BillingWorkspace({
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState("");
     const [notice, setNotice] = useState("");
-    const [qr, setQr] = useState<{ order: string; image: string } | null>(null);
+    const [qr, setQr] = useState<{
+        order: string;
+        image: string;
+        payUrl: string;
+    } | null>(null);
+    const [openingQr, setOpeningQr] = useState<string | null>(null);
+    async function showQr(order: string, payUrl: string) {
+        setQr({ order, payUrl, image: await QRCode.toDataURL(payUrl) });
+    }
+    async function resumeQr(order: string) {
+        setOpeningQr(order);
+        setError("");
+        try {
+            const { payUrl } = await api.resumeMomo(order);
+            await showQr(order, payUrl);
+        } catch {
+            setError(
+                "Chưa mở được QR MoMo. Hãy thử lại trên khoản thu này hoặc tra soát nếu khách đã trả.",
+            );
+        } finally {
+            setOpeningQr(null);
+            await invoice.refetch();
+        }
+    }
     async function write(
         operation: string,
         payload: unknown,
@@ -88,6 +111,10 @@ function BillingWorkspace({
                 "billing.idempotency.conflict":
                     "Yêu cầu đã được dùng cho nội dung khác. Kiểm tra lại trạng thái.",
                 "salesday.day.not_open": "Ngày bán không còn mở.",
+                "billing.momo.unconfigured":
+                    "Cửa hàng chưa cấu hình thanh toán MoMo.",
+                "billing.momo.create_unconfirmed":
+                    "MoMo chưa trả về mã QR. Hãy mở lại QR từ khoản thu đang chờ.",
             };
             setError(
                 cause instanceof BillingApiError
@@ -95,6 +122,7 @@ function BillingWorkspace({
                           "Không thể ghi nhận. Hãy kiểm tra trạng thái và thử lại cùng nội dung nếu chưa rõ kết quả.")
                     : "Mất kết nối. Kiểm tra hóa đơn trước khi thử lại; yêu cầu đang giữ mã chống trùng.",
             );
+            if (operation === "momo") await invoice.refetch();
         } finally {
             setBusy(false);
         }
@@ -341,12 +369,10 @@ function BillingWorkspace({
                                             charge,
                                             key,
                                         );
-                                        setQr({
-                                            order: key.replaceAll("-", ""),
-                                            image: await QRCode.toDataURL(
-                                                payUrl,
-                                            ),
-                                        });
+                                        await showQr(
+                                            key.replaceAll("-", ""),
+                                            payUrl,
+                                        );
                                     },
                                 );
                             }}
@@ -378,44 +404,46 @@ function BillingWorkspace({
                                 <div>
                                     {qr?.order ===
                                     payment.bankReference.slice(5) ? (
-                                        <img
-                                            width={220}
-                                            height={220}
-                                            src={qr.image}
-                                            alt={
-                                                "QR MoMo thanh toán " +
-                                                money(Number(payment.amount)) +
-                                                " VND"
-                                            }
-                                        />
+                                        <div className="grid justify-items-start gap-2">
+                                            <img
+                                                width={220}
+                                                height={220}
+                                                src={qr.image}
+                                                alt={
+                                                    "QR MoMo thanh toán " +
+                                                    money(
+                                                        Number(payment.amount),
+                                                    ) +
+                                                    " VND"
+                                                }
+                                            />
+                                            <a
+                                                className="inline-flex min-h-11 items-center underline"
+                                                href={qr.payUrl}
+                                                target="_blank"
+                                                rel="noreferrer"
+                                            >
+                                                Mở trang thanh toán MoMo
+                                            </a>
+                                        </div>
                                     ) : (
                                         <Button
                                             variant="outline"
-                                            onClick={async () => {
-                                                try {
-                                                    const order =
-                                                        payment.bankReference!.slice(
-                                                            5,
-                                                        );
-                                                    const { payUrl } =
-                                                        await api.momoLink(
-                                                            order,
-                                                        );
-                                                    if (!payUrl) throw Error();
-                                                    setQr({
-                                                        order,
-                                                        image: await QRCode.toDataURL(
-                                                            payUrl,
-                                                        ),
-                                                    });
-                                                } catch {
-                                                    setError(
-                                                        "Chưa lấy được QR MoMo. Hãy kiểm tra trạng thái giao dịch.",
-                                                    );
-                                                }
-                                            }}
+                                            disabled={
+                                                busy || openingQr !== null
+                                            }
+                                            onClick={() =>
+                                                void resumeQr(
+                                                    payment.bankReference!.slice(
+                                                        5,
+                                                    ),
+                                                )
+                                            }
                                         >
-                                            Hiện QR MoMo
+                                            {openingQr ===
+                                            payment.bankReference.slice(5)
+                                                ? "Đang mở QR MoMo…"
+                                                : "Hiện QR MoMo"}
                                         </Button>
                                     )}
                                     <Button

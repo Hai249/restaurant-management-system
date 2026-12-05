@@ -1,8 +1,10 @@
 using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Restaurant.Modules.Billing.Application;
+using Restaurant.Modules.Billing.Domain;
 using Restaurant.Modules.Billing.Infrastructure.Persistence;
 
 namespace Restaurant.Api.Modules;
@@ -46,10 +48,24 @@ public sealed partial class MomoPayments(IConfiguration config, IHttpClientFacto
         var orderId = key.ToString("N");
         var collected = await ledger.CollectAsync(invoice, new(input.BusinessDayId, "CHUYEN_KHOAN", input.Amount, null, "MoMo-" + orderId), actor, key, ct);
         if (collected.Error != null) return Problem(collected.Error);
-        var payment = collected.ResourceId!.Value;
+        return await Resume(orderId, ct);
+    }
+
+    public async Task<IResult> Resume(string orderId, CancellationToken ct)
+    {
+        if (!Configured) return Problem("billing.momo.unconfigured", 503);
+        if (!Guid.TryParseExact(orderId, "N", out var key) || key == Guid.Empty) return Results.NotFound();
+        orderId = key.ToString("N");
+        var reference = "MoMo-" + orderId;
+        var payment = await db.Set<ThanhToan>().AsNoTracking().SingleOrDefaultAsync(
+            p => p.KhoaYeuCau == key && p.MaThamChieuNganHang == reference && p.PhuongThuc == "CHUYEN_KHOAN", ct);
+        if (payment is null) return Results.NotFound();
+        if (payment.TrangThai != "CHO_XAC_NHAN") return Problem("billing.payment.not_pending");
+        var invoice = payment.HoaDonId;
+        var amount = (long)payment.SoTien;
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO billing.MomoCheckout(OrderId,InvoiceId,PaymentId,DayId,Amount)
-            SELECT {orderId},{invoice},{payment},{input.BusinessDayId},{input.Amount}
+            SELECT {orderId},{invoice},{payment.Id},{payment.NgayBanId},{amount}
             WHERE NOT EXISTS (SELECT 1 FROM billing.MomoCheckout WITH(UPDLOCK,HOLDLOCK) WHERE OrderId={orderId})
             """, ct);
         var row = (await Order(orderId, ct))!;
@@ -57,20 +73,31 @@ public sealed partial class MomoPayments(IConfiguration config, IHttpClientFacto
         var ipnUrl = config["Momo:IpnUrl"];
         var redirectUrl = config["Momo:RedirectUrl"];
         var orderInfo = $"Thanh toan hoa don {invoice}";
-        var signature = Sign($"accessKey={Access}&amount={input.Amount}&extraData=&ipnUrl={ipnUrl}&orderId={orderId}&orderInfo={orderInfo}&partnerCode={Partner}&redirectUrl={redirectUrl}&requestId={orderId}&requestType=captureWallet");
-        var response = await Post("create", new { partnerCode = Partner, orderId, requestId = orderId, amount = input.Amount,
+        var signature = Sign(FormattableString.Invariant($"accessKey={Access}&amount={amount}&extraData=&ipnUrl={ipnUrl}&orderId={orderId}&orderInfo={orderInfo}&partnerCode={Partner}&redirectUrl={redirectUrl}&requestId={orderId}&requestType=captureWallet"));
+        var response = await Post("create", new { partnerCode = Partner, orderId, requestId = orderId, amount,
             orderInfo, redirectUrl, ipnUrl, requestType = "captureWallet", extraData = "", lang = "vi", autoCapture = true, signature }, ct);
         if (response is not { ResultCode: 0 } || response.OrderId != orderId || response.RequestId != orderId
-            || response.PartnerCode != Partner || !Https(response.PayUrl) || new Uri(response.PayUrl!).Host != new Uri(Gateway).Host)
+            || response.PartnerCode != Partner || response.Amount != amount || !IsCheckoutUrl(response.PayUrl))
             return Problem("billing.momo.create_unconfirmed", 502);
         await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE billing.MomoCheckout SET PayUrl={response.PayUrl} WHERE OrderId={orderId}", ct);
         return Results.Ok(new { response.PayUrl });
     }
 
+    private static bool IsCheckoutUrl(string? url) =>
+        url is { Length: <= 2048 } && Uri.TryCreate(url, UriKind.Absolute, out var uri)
+        && uri.Scheme == "https" && uri.IsDefaultPort && uri.UserInfo.Length == 0
+        && uri.Host.EndsWith(".momo.vn", StringComparison.OrdinalIgnoreCase);
+
     private async Task<MomoReply?> Post(string operation, object body, CancellationToken ct)
     {
-        using var response = await clients.CreateClient("MoMo").PostAsJsonAsync(Gateway + "/v2/gateway/api/" + operation, body, ct);
-        return response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync<MomoReply>(ct) : null;
+        try
+        {
+            using var response = await clients.CreateClient("MoMo").PostAsJsonAsync(Gateway + "/v2/gateway/api/" + operation, body, ct);
+            return response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync<MomoReply>(ct) : null;
+        }
+        catch (HttpRequestException) { return null; }
+        catch (JsonException) { return null; }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return null; }
     }
 
     public async Task<IResult> Notify(MomoNotification n, CancellationToken ct)
@@ -101,6 +128,8 @@ public sealed partial class MomoPayments(IConfiguration config, IHttpClientFacto
     public static void Map(IEndpointRouteBuilder routes)
     {
         MapReconciliation(routes);
+        routes.MapPost("/api/billing/momo/{orderId}/resume", (string orderId, MomoPayments service, CancellationToken ct) =>
+            service.Resume(orderId, ct)).RequireAuthorization(p => p.RequireClaim("permission", "billing.payments.collect"));
         routes.MapGet("/api/billing/momo/{orderId}", async (string orderId, MomoPayments service, CancellationToken ct) =>
             await service.Order(orderId, ct) is { } row ? Results.Ok(new { row.PayUrl }) : Results.NotFound())
             .RequireAuthorization(p => p.RequireClaim("permission", "billing.payments.collect"));

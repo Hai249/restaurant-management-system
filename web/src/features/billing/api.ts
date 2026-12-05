@@ -84,10 +84,11 @@ export function createBillingApi(request: typeof authFetch = authFetch) {
                 },
             );
         },
-        momoLink(orderId: string) {
-            return json<{ payUrl: string | null }>(
+        resumeMomo(orderId: string) {
+            return json<{ payUrl: string }>(
                 request,
-                "/api/billing/momo/" + encodeURIComponent(orderId),
+                "/api/billing/momo/" + encodeURIComponent(orderId) + "/resume",
+                { method: "POST" },
             );
         },
         async reconcileMomo(orderId: string) {
