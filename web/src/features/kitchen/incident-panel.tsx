@@ -1,4 +1,8 @@
 "use client";
+import {
+    ValidatedSelect,
+    ValidatedTextarea,
+} from "@/components/ui/validated-control";
 
 import { useId, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -200,7 +204,7 @@ export function IncidentPanel({ orderId }: { orderId?: string }) {
                     )}
                     <label className="grid gap-1">
                         Quyết định
-                        <select
+                        <ValidatedSelect
                             aria-label="Quyết định"
                             className={field}
                             required
@@ -216,11 +220,11 @@ export function IncidentPanel({ orderId }: { orderId?: string }) {
                                     {item.label}
                                 </option>
                             ))}
-                        </select>
+                        </ValidatedSelect>
                     </label>
                     <label className="grid gap-1">
                         Lý do xử lý
-                        <textarea
+                        <ValidatedTextarea
                             className={field}
                             required
                             maxLength={1000}
@@ -283,7 +287,7 @@ export function IncidentPanel({ orderId }: { orderId?: string }) {
                             <>
                                 <label className="grid gap-1">
                                     Phiếu chế biến
-                                    <select
+                                    <ValidatedSelect
                                         aria-label="Phiếu chế biến"
                                         className={field}
                                         required
@@ -306,11 +310,11 @@ export function IncidentPanel({ orderId }: { orderId?: string }) {
                                                 · {ticketStatuses[row.status]}
                                             </option>
                                         ))}
-                                    </select>
+                                    </ValidatedSelect>
                                 </label>
                                 <label className="grid gap-1">
                                     Lý do báo sự cố
-                                    <textarea
+                                    <ValidatedTextarea
                                         className={field}
                                         required
                                         maxLength={1000}

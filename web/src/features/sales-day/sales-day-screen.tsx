@@ -1,4 +1,5 @@
 "use client";
+import { ValidatedTextarea } from "@/components/ui/validated-control";
 
 import { createRequestKey } from "@/lib/request-key";
 import Link from "next/link";
@@ -540,8 +541,9 @@ export function SalesDayScreen({
                                         <label htmlFor="difference-reason">
                                             Lý do chênh lệch
                                         </label>
-                                        <textarea
+                                        <ValidatedTextarea
                                             id="difference-reason"
+                                            required
                                             maxLength={1000}
                                             value={differenceReason}
                                             onChange={(e) =>
@@ -569,8 +571,9 @@ export function SalesDayScreen({
                                         <label htmlFor="late-reason">
                                             Lý do chốt trễ
                                         </label>
-                                        <textarea
+                                        <ValidatedTextarea
                                             id="late-reason"
+                                            required
                                             maxLength={1000}
                                             value={lateReason}
                                             onChange={(e) =>

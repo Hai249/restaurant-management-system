@@ -6,8 +6,14 @@ test("catalog preview creates, edits and archives areas and tables", async ({
     await page.goto("/dev/seating");
     const dialog = page.getByRole("dialog");
     await page.getByRole("button", { name: "Thêm khu vực" }).click();
-    await dialog.getByLabel("Mã", { exact: true }).fill("SANH");
-    await dialog.getByLabel("Tên", { exact: true }).fill("Phòng thử");
+    const code = dialog.locator('input[name="code"]');
+    await dialog.getByRole("button", { name: "Lưu", exact: true }).click();
+    await expect(code).toHaveAttribute("aria-invalid", "true");
+    await code.fill("_SAI");
+    await expect(code).toHaveAccessibleDescription(/Mã phải bắt đầu/);
+    await code.fill("SANH");
+    await expect(code).not.toHaveAttribute("aria-invalid", "true");
+    await dialog.locator('input[name="name"]').fill("Phòng thử");
     await dialog.getByRole("button", { name: "Lưu", exact: true }).click();
     await expect(dialog.getByRole("alert")).toHaveText(
         "Mã đã được sử dụng. Vui lòng nhập mã khác.",
@@ -81,6 +87,7 @@ test("staff preview shows open, transfer and close after reload", async ({
     await page.getByLabel("Quyền xem thử").selectOption("staff");
     await page.getByLabel("Trạng thái").selectOption("occupied");
     await expect(target).toHaveCount(0);
+    await source.getByText("Thao tác phiên").click();
     await source.getByRole("button", { name: "Chuyển bàn" }).click();
     await dialog.getByLabel("Bàn đích").selectOption("table-03");
     await dialog.getByLabel("Lý do").fill("Chuyển ra ngoài trời");
@@ -91,6 +98,7 @@ test("staff preview shows open, transfer and close after reload", async ({
     await page.reload();
     await expect(source.getByText("Trống", { exact: true })).toBeVisible();
     await expect(target.getByText("Đang dùng", { exact: true })).toBeVisible();
+    await target.getByText("Thao tác phiên").click();
     await target.getByRole("button", { name: "Đóng phiên" }).click();
     await dialog.getByRole("button", { name: "Đóng phiên" }).click();
     await expect(target.getByText("Trống", { exact: true })).toBeVisible();

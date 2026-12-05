@@ -247,68 +247,90 @@ export function GuestMenu({ tableCode }: { tableCode: string }) {
                                     <p className="guest-price">
                                         {dish.price.toLocaleString("vi-VN")} đ
                                     </p>
-                                    {dish.optionGroups.map((g) => (
-                                        <details key={g.id}>
-                                            <summary>
-                                                {g.name} (chọn {g.min}–{g.max})
-                                            </summary>
-                                            {g.options.map((o) => (
-                                                <label
-                                                    key={o.id}
-                                                    className="block"
-                                                >
-                                                    <input
-                                                        type="checkbox"
-                                                        checked={
-                                                            !!selected[
-                                                                dish.id
-                                                            ]?.includes(o.id)
-                                                        }
-                                                        onChange={(e) => {
-                                                            const checked =
-                                                                e.target
-                                                                    .checked;
-                                                            setSelected(
-                                                                (prev) => ({
-                                                                    ...prev,
-                                                                    [dish.id]:
-                                                                        checked
-                                                                            ? [
-                                                                                  ...(prev[
-                                                                                      dish
-                                                                                          .id
-                                                                                  ] ??
-                                                                                      []),
-                                                                                  o.id,
-                                                                              ]
-                                                                            : (
-                                                                                  prev[
-                                                                                      dish
-                                                                                          .id
-                                                                                  ] ??
-                                                                                  []
-                                                                              ).filter(
-                                                                                  (
-                                                                                      id,
-                                                                                  ) =>
-                                                                                      id !==
+                                    {dish.optionGroups.map((g) => {
+                                        const count = g.options.filter((o) =>
+                                            selected[dish.id]?.includes(o.id),
+                                        ).length;
+                                        const invalid =
+                                            (cartItem || selected[dish.id]) &&
+                                            (count < Number(g.min) ||
+                                                count > Number(g.max));
+                                        return (
+                                            <details key={g.id}>
+                                                <summary>
+                                                    {g.name} (chọn {g.min}–
+                                                    {g.max})
+                                                    {invalid && (
+                                                        <small
+                                                            role="alert"
+                                                            className="block text-red-700"
+                                                        >
+                                                            Đã chọn {count}. Hãy
+                                                            chọn từ {g.min} đến{" "}
+                                                            {g.max} mục.
+                                                        </small>
+                                                    )}
+                                                </summary>
+                                                {g.options.map((o) => (
+                                                    <label
+                                                        key={o.id}
+                                                        className="block"
+                                                    >
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={
+                                                                !!selected[
+                                                                    dish.id
+                                                                ]?.includes(
+                                                                    o.id,
+                                                                )
+                                                            }
+                                                            onChange={(e) => {
+                                                                const checked =
+                                                                    e.target
+                                                                        .checked;
+                                                                setSelected(
+                                                                    (prev) => ({
+                                                                        ...prev,
+                                                                        [dish.id]:
+                                                                            checked
+                                                                                ? [
+                                                                                      ...(prev[
+                                                                                          dish
+                                                                                              .id
+                                                                                      ] ??
+                                                                                          []),
                                                                                       o.id,
-                                                                              ),
-                                                                }),
-                                                            );
-                                                        }}
-                                                    />
-                                                    {o.name} ·{" "}
-                                                    {Number(
-                                                        o.extraPrice,
-                                                    ).toLocaleString(
-                                                        "vi-VN",
-                                                    )}{" "}
-                                                    đ
-                                                </label>
-                                            ))}
-                                        </details>
-                                    ))}
+                                                                                  ]
+                                                                                : (
+                                                                                      prev[
+                                                                                          dish
+                                                                                              .id
+                                                                                      ] ??
+                                                                                      []
+                                                                                  ).filter(
+                                                                                      (
+                                                                                          id,
+                                                                                      ) =>
+                                                                                          id !==
+                                                                                          o.id,
+                                                                                  ),
+                                                                    }),
+                                                                );
+                                                            }}
+                                                        />
+                                                        {o.name} ·{" "}
+                                                        {Number(
+                                                            o.extraPrice,
+                                                        ).toLocaleString(
+                                                            "vi-VN",
+                                                        )}{" "}
+                                                        đ
+                                                    </label>
+                                                ))}
+                                            </details>
+                                        );
+                                    })}
 
                                     {/* Dish Note input if in cart */}
                                     {cartItem && (

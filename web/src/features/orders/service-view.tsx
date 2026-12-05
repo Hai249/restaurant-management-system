@@ -1,4 +1,8 @@
 "use client";
+import {
+    ValidatedInput,
+    ValidatedTextarea,
+} from "@/components/ui/validated-control";
 
 import { useState, useMemo } from "react";
 import Link from "next/link";
@@ -696,7 +700,7 @@ function OrdersContent() {
                                 <label className="block font-semibold text-gray-700 mb-1">
                                     Số tiền thu (đ):
                                 </label>
-                                <input
+                                <ValidatedInput
                                     type="number"
                                     step={1000}
                                     value={paymentAmount}
@@ -714,7 +718,7 @@ function OrdersContent() {
                                     <label className="block font-semibold text-gray-700">
                                         Tiền khách đưa (đ):
                                     </label>
-                                    <input
+                                    <ValidatedInput
                                         type="number"
                                         step={1000}
                                         value={cashGiven}
@@ -779,7 +783,7 @@ function OrdersContent() {
                                 <label className="block font-semibold text-gray-700 mb-1">
                                     Số tiền miễn thu (đ):
                                 </label>
-                                <input
+                                <ValidatedInput
                                     type="number"
                                     step={1000}
                                     value={waiveAmount}
@@ -795,7 +799,7 @@ function OrdersContent() {
                                 <label className="block font-semibold text-gray-700 mb-1">
                                     Lý do miễn thu (Bắt buộc):
                                 </label>
-                                <textarea
+                                <ValidatedTextarea
                                     rows={2}
                                     value={waiveReason}
                                     onChange={(e) =>

@@ -1,4 +1,9 @@
 "use client";
+import {
+    ValidatedInput,
+    ValidatedSelect,
+    ValidatedTextarea,
+} from "@/components/ui/validated-control";
 
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -50,11 +55,12 @@ export function RefundPanel({ orderId }: { orderId?: string }) {
             >
                 <label className="grid gap-1">
                     Mã đơn hàng
-                    <input
+                    <ValidatedInput
                         className={field}
                         required
                         inputMode="numeric"
                         pattern="[1-9][0-9]*"
+                        title="Nhập mã đơn bằng số nguyên dương, không bắt đầu bằng 0."
                         maxLength={19}
                         value={input}
                         onChange={(event) => setInput(event.target.value)}
@@ -216,9 +222,10 @@ function RefundInvoice({ orderId }: { orderId: string }) {
                             <>
                                 <label className="grid gap-1">
                                     Khoản thu đã xác nhận
-                                    <select
+                                    <ValidatedSelect
                                         className={field}
                                         value={paymentId}
+                                        required
                                         disabled={command.isPending}
                                         onChange={(event) =>
                                             selectPayment(event.target.value)
@@ -232,27 +239,26 @@ function RefundInvoice({ orderId }: { orderId: string }) {
                                                 {money(Number(row.amount))} VND
                                             </option>
                                         ))}
-                                    </select>
+                                    </ValidatedSelect>
                                 </label>
                                 <label htmlFor="refund-amount">
                                     Số tiền hoàn
                                 </label>
                                 <MoneyInput
                                     id="refund-amount"
+                                    min={1}
+                                    max={
+                                        payment
+                                            ? Number(payment.amount)
+                                            : undefined
+                                    }
                                     value={amount}
                                     onChange={setAmount}
                                     disabled={command.isPending}
                                 />
-                                {payment &&
-                                    amount !== null &&
-                                    amount > Number(payment.amount) && (
-                                        <p className="text-sm text-red-700">
-                                            Số tiền hoàn vượt quá khoản thu.
-                                        </p>
-                                    )}
                                 <label className="grid gap-1">
                                     Lý do
-                                    <textarea
+                                    <ValidatedTextarea
                                         className={field}
                                         required
                                         maxLength={1000}
@@ -376,10 +382,11 @@ function RefundInvoice({ orderId }: { orderId: string }) {
                     {choice.action.outcome && (
                         <label className="grid gap-1">
                             Mã tham chiếu giao dịch
-                            <input
+                            <ValidatedInput
                                 className={field}
                                 maxLength={150}
                                 pattern={"[\\x20-\\x7E]*"}
+                                title="Mã tham chiếu chỉ gồm chữ không dấu, số, khoảng trắng và ký hiệu ASCII in được."
                                 required={needsReference}
                                 value={reference}
                                 disabled={command.isPending}

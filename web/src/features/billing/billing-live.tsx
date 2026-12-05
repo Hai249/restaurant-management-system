@@ -1,4 +1,8 @@
 "use client";
+import {
+    ValidatedInput,
+    ValidatedTextarea,
+} from "@/components/ui/validated-control";
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
@@ -235,6 +239,8 @@ function BillingWorkspace({
                         Số tiền thu
                         <MoneyInput
                             id="live-payment-amount"
+                            min={1}
+                            max={available}
                             value={amount}
                             onChange={setAmount}
                             disabled={busy}
@@ -245,6 +251,7 @@ function BillingWorkspace({
                             Khách đưa
                             <MoneyInput
                                 id="live-tendered"
+                                min={amount ?? 0}
                                 value={tendered}
                                 onChange={setTendered}
                                 disabled={busy}
@@ -253,8 +260,11 @@ function BillingWorkspace({
                     ) : (
                         <label>
                             Mã tham chiếu
-                            <input
+                            <ValidatedInput
                                 required
+                                maxLength={150}
+                                pattern={"[\\x20-\\x7E]*"}
+                                title="Chỉ nhập chữ không dấu, số, khoảng trắng hoặc ký hiệu ASCII in được."
                                 className="mt-1 min-h-11 w-full rounded border p-2"
                                 value={reference}
                                 disabled={busy}
@@ -375,6 +385,8 @@ function BillingWorkspace({
                         Số tiền miễn thu
                         <MoneyInput
                             id="live-waiver"
+                            min={1}
+                            max={available}
                             value={waiver}
                             onChange={setWaiver}
                             disabled={busy}
@@ -382,8 +394,9 @@ function BillingWorkspace({
                     </label>
                     <label>
                         Lý do miễn thu
-                        <textarea
+                        <ValidatedTextarea
                             required
+                            maxLength={1000}
                             className="w-full rounded border p-2"
                             value={reason}
                             disabled={busy}

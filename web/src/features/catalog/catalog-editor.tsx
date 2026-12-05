@@ -1,4 +1,8 @@
 "use client";
+import {
+    ValidatedInput,
+    ValidatedSelect,
+} from "@/components/ui/validated-control";
 
 import {
     cloneElement,
@@ -109,6 +113,11 @@ export function CatalogEditor({
         selectedOptionGroup?.options.filter((option) => option.active).length ??
         0;
     const existing = editor.existing;
+    const [minimum, setMinimum] = useState(
+        editor.kind === "assignment"
+            ? (editor.existing?.minSelections ?? 0)
+            : 0,
+    );
     const title = `${existing ? "Chỉnh sửa" : editor.kind === "assignment" ? "Gắn" : "Thêm"} ${titles[editor.kind]}`;
 
     useEffect(() => {
@@ -283,7 +292,7 @@ export function CatalogEditor({
                 <fieldset className={styles.formFields} disabled={saving}>
                     {editor.kind !== "assignment" && (
                         <Field label={`Tên ${titles[editor.kind]}`}>
-                            <input
+                            <ValidatedInput
                                 name="name"
                                 required
                                 maxLength={200}
@@ -305,18 +314,19 @@ export function CatalogEditor({
                             }
                             hint="Chữ không dấu, số, gạch ngang hoặc gạch dưới. Tối đa 50 ký tự."
                         >
-                            <input
+                            <ValidatedInput
                                 name="code"
                                 required
                                 maxLength={50}
                                 pattern="[A-Za-z0-9_\-]+"
+                                title="Mã chỉ gồm chữ không dấu, số, dấu gạch ngang (-) hoặc gạch dưới (_)."
                                 defaultValue={editor.existing?.code ?? ""}
                             />
                         </Field>
                     )}
                     {editor.kind === "group" && (
                         <Field label="Thứ tự hiển thị">
-                            <input
+                            <ValidatedInput
                                 name="sortOrder"
                                 type="number"
                                 min={0}
@@ -330,7 +340,7 @@ export function CatalogEditor({
                     {editor.kind === "item" && (
                         <>
                             <Field label="Nhóm món">
-                                <select
+                                <ValidatedSelect
                                     name="groupId"
                                     required
                                     defaultValue={
@@ -360,7 +370,7 @@ export function CatalogEditor({
                                                     : ""}
                                             </option>
                                         ))}
-                                </select>
+                                </ValidatedSelect>
                             </Field>
                             <Field label="Trạm chế biến">
                                 <select
@@ -375,7 +385,7 @@ export function CatalogEditor({
                             </Field>
                             {!existing && (
                                 <Field label="Giá biến thể tiêu chuẩn (đ)">
-                                    <input
+                                    <ValidatedInput
                                         type="number"
                                         name="price"
                                         min="0"
@@ -391,7 +401,7 @@ export function CatalogEditor({
                             label="Giá bán (đ)"
                             hint="Giá đầy đủ của biến thể, đơn vị đồng."
                         >
-                            <input
+                            <ValidatedInput
                                 name="price"
                                 type="number"
                                 min={0}
@@ -420,7 +430,7 @@ export function CatalogEditor({
                             label="Giá cộng thêm (đ)"
                             hint="Nhập 0 cho lựa chọn không tính thêm tiền."
                         >
-                            <input
+                            <ValidatedInput
                                 name="extraPrice"
                                 type="number"
                                 min={0}
@@ -434,7 +444,7 @@ export function CatalogEditor({
                     {editor.kind === "assignment" && (
                         <>
                             <Field label="Nhóm tùy chọn / topping">
-                                <select
+                                <ValidatedSelect
                                     value={optionGroupId}
                                     onChange={(event) =>
                                         setOptionGroupId(event.target.value)
@@ -453,7 +463,7 @@ export function CatalogEditor({
                                             {group.name}
                                         </option>
                                     ))}
-                                </select>
+                                </ValidatedSelect>
                             </Field>
                             <p className={styles.hint}>
                                 {availableOptionGroups.length
@@ -462,8 +472,14 @@ export function CatalogEditor({
                             </p>
                             <div className={styles.twoColumns}>
                                 <Field label="Số lựa chọn tối thiểu">
-                                    <input
+                                    <ValidatedInput
                                         name="minSelections"
+                                        onChange={(event) =>
+                                            setMinimum(
+                                                event.currentTarget
+                                                    .valueAsNumber,
+                                            )
+                                        }
                                         type="number"
                                         required
                                         min={0}
@@ -475,11 +491,15 @@ export function CatalogEditor({
                                     />
                                 </Field>
                                 <Field label="Số lựa chọn tối đa">
-                                    <input
+                                    <ValidatedInput
                                         name="maxSelections"
                                         type="number"
                                         required
-                                        min={1}
+                                        min={
+                                            Number.isFinite(minimum)
+                                                ? Math.max(1, minimum)
+                                                : 1
+                                        }
                                         max={availableOptions || 1}
                                         step={1}
                                         defaultValue={

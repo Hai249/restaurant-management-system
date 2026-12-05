@@ -1,4 +1,5 @@
 "use client";
+import { ValidatedInput } from "@/components/ui/validated-control";
 import { useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
@@ -361,7 +362,7 @@ function OrdersWorkspace() {
                             {destination === "takeaway" && (
                                 <label>
                                     Tên khách
-                                    <input
+                                    <ValidatedInput
                                         className="mt-1 min-h-11 w-full rounded border p-2"
                                         value={customer}
                                         onChange={(event) =>

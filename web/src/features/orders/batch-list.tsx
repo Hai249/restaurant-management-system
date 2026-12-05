@@ -1,3 +1,4 @@
+import { ValidatedInput } from "@/components/ui/validated-control";
 import { createRequestKey } from "@/lib/request-key";
 import { displayDate } from "@/lib/vietnam-date";
 import { useState } from "react";
@@ -151,7 +152,7 @@ function BatchDetail({
                         >
                             <label>
                                 {editing ? "Số phần sửa" : "Số phần hủy"}
-                                <input
+                                <ValidatedInput
                                     type="number"
                                     min={1}
                                     max={l.quantity - (l.cancelled ?? 0)}
@@ -165,7 +166,7 @@ function BatchDetail({
                             {editing && (
                                 <label>
                                     Ghi chú chế biến{" "}
-                                    <input
+                                    <ValidatedInput
                                         maxLength={2000}
                                         value={note}
                                         onChange={(e) =>
@@ -177,7 +178,7 @@ function BatchDetail({
                             {(!editing || batch.status === "confirmed") && (
                                 <label>
                                     {editing ? "Lý do sửa" : "Lý do hủy"}
-                                    <input
+                                    <ValidatedInput
                                         required
                                         value={reason}
                                         onChange={(e) =>

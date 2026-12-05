@@ -67,13 +67,27 @@ export function MoneyInput({
     value,
     onChange,
     disabled = false,
+    min,
+    max,
 }: {
     id: string;
     value: number | null;
     onChange: (value: number | null) => void;
     disabled?: boolean;
+    min?: number;
+    max?: number;
 }) {
     const [invalid, setInvalid] = useState(false);
+    const [touched, setTouched] = useState(false);
+    const error = invalid
+        ? "Chỉ nhập số nguyên không âm trong giới hạn an toàn."
+        : touched && min !== undefined && value === null
+          ? "Vui lòng nhập số tiền."
+          : value !== null && min !== undefined && value < min
+            ? `Số tiền phải từ ${money(min)} VND trở lên.`
+            : value !== null && max !== undefined && value > max
+              ? `Số tiền tối đa là ${money(max)} VND.`
+              : "";
     return (
         <div>
             <div className={styles.moneyInput}>
@@ -82,10 +96,14 @@ export function MoneyInput({
                     inputMode="numeric"
                     autoComplete="off"
                     disabled={disabled}
-                    aria-invalid={invalid}
-                    aria-describedby={invalid ? `${id}-error` : undefined}
+                    onBlur={() => setTouched(true)}
+                    onInvalid={() => setTouched(true)}
+                    required={min !== undefined}
+                    aria-invalid={!!error}
+                    aria-describedby={error ? `${id}-error` : undefined}
                     value={value === null ? "" : money(value)}
                     onChange={(event) => {
+                        setTouched(true);
                         if (
                             event.target.value.includes(".") &&
                             !/^\d{1,3}(\.\d{3})+$/.test(event.target.value)
@@ -107,9 +125,9 @@ export function MoneyInput({
                 />
                 <span>VND</span>
             </div>
-            {invalid && (
+            {error && (
                 <p id={`${id}-error`} role="alert" className={styles.error}>
-                    Chỉ nhập số nguyên không âm trong giới hạn an toàn.
+                    {error}
                 </p>
             )}
         </div>

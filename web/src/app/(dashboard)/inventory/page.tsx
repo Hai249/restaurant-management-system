@@ -1,4 +1,5 @@
 "use client";
+import { ValidatedInput } from "@/components/ui/validated-control";
 
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -272,7 +273,7 @@ function CountRow({
                 </p>
             </div>
             <div className="flex min-w-0 flex-wrap items-center gap-2">
-                <input
+                <ValidatedInput
                     aria-label={"Số đếm " + row.name}
                     className="w-24 rounded border p-2 text-right"
                     type="number"
