@@ -11,6 +11,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Restaurant.Api.Configuration;
 using Restaurant.Modules.Catalog.Application;
 using Restaurant.Modules.Identity.Infrastructure.Persistence;
+using Restaurant.Modules.Seating.Presentation;
 using Restaurant.Modules.Sales.Application;
 using Restaurant.Modules.Sales.Domain;
 using Restaurant.Modules.Sales.Infrastructure.Persistence;
@@ -121,6 +122,35 @@ public sealed class GuestOrdersSqlServerTests : IAsyncLifetime
         Assert.Null(result.Error);
         using var confirmed = await TrackAsync(client, original.Token, receipt.Id);
         Assert.Equal("DA_XAC_NHAN", (await confirmed.Content.ReadFromJsonAsync<GuestBatchReceipt>())!.Status);
+    }
+
+    [SqlServerFact]
+    public async Task Browser_cookie_resumes_guest_access_and_is_removed_when_the_table_closes()
+    {
+        var session = await OpenAsync("HAI_DEMO_01");
+        await using var scope = Services.CreateAsyncScope();
+        var access = scope.ServiceProvider.GetRequiredService<IGuestAccess>();
+        var invite = (await access.InviteAsync(session, manager, default)).Value!;
+        using var client = factory!.CreateClient(new() { BaseAddress = new Uri("https://localhost") });
+        var tab = Guid.NewGuid().ToString("D");
+        client.DefaultRequestHeaders.Add(GuestBrowserAccess.ClientHeader, tab);
+        using var response = await client.PostAsJsonAsync(GuestApi + "/exchange", new GuestExchange(invite.TableCode, invite.JoinCode));
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        var cookie = Assert.Single(response.Headers.GetValues("Set-Cookie"));
+        Assert.Contains("httponly", cookie, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("secure", cookie, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("samesite=strict", cookie, StringComparison.OrdinalIgnoreCase);
+        var grant = await client.GetFromJsonAsync<GuestSession>(GuestApi + "/session");
+        Assert.NotNull(grant?.GrantId);
+        Assert.Equal(grant, await client.GetFromJsonAsync<GuestSession>(GuestApi + "/session"));
+        client.DefaultRequestHeaders.Remove(GuestBrowserAccess.ClientHeader);
+        using var noTab = await client.GetAsync(GuestApi + "/session");
+        Assert.Equal(HttpStatusCode.Unauthorized, noTab.StatusCode);
+        client.DefaultRequestHeaders.Add(GuestBrowserAccess.ClientHeader, tab);
+        Assert.Null((await CloseAsync(session)).Error);
+        using var revoked = await client.GetAsync(GuestApi + "/session");
+        await AssertUnauthorizedAsync(revoked, "qr.token.revoked");
+        Assert.Contains("expires=", Assert.Single(revoked.Headers.GetValues("Set-Cookie")), StringComparison.OrdinalIgnoreCase);
     }
 
     [SqlServerFact]

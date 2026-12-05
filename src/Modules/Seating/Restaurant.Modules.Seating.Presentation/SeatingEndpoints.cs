@@ -32,14 +32,23 @@ public static class SeatingEndpoints
                 http.Response.Headers.RetryAfter = "60";
                 return Problem("qr.rate.limited");
             }
-            return Respond(await access.ExchangeAsync(request, ct));
-        }).RequireRateLimiting("qr-exchange").WithName("GuestExchange").Produces<GuestToken>();
+            var name = GuestBrowserAccess.CookieName(http.Request);
+            if (name is null && http.Request.Headers.ContainsKey(GuestBrowserAccess.ClientHeader))
+                return Problem("qr.code.invalid");
+            var result = await access.ExchangeAsync(request, ct);
+            if (name is null || result.Value is not { } grant) return Respond(result);
+            http.Response.Cookies.Append(name, grant.Token, GuestBrowserAccess.Cookie(grant.ExpiresAt));
+            return Results.NoContent();
+        }).RequireRateLimiting("qr-exchange").WithName("GuestExchange").Produces<GuestToken>().Produces(204);
         guest.MapGet("/session", async (HttpContext http, [Microsoft.AspNetCore.Mvc.FromServices] IGuestAccess access, CancellationToken ct) =>
         {
             http.Response.Headers.CacheControl = "no-store";
-            var header = http.Request.Headers.Authorization.ToString();
-            return header.StartsWith("Guest ", StringComparison.OrdinalIgnoreCase)
-                ? Respond(await access.CheckAsync(header[6..], ct)) : Problem("qr.token.missing");
+            if (GuestBrowserAccess.Token(http.Request) is not { } token) return Problem("qr.token.missing");
+            var result = await access.CheckAsync(token, ct);
+            if (result.Error is "qr.token.expired" or "qr.token.revoked" or "qr.token.invalid" &&
+                http.Request.Headers.Authorization.Count == 0 && GuestBrowserAccess.CookieName(http.Request) is { } name)
+                http.Response.Cookies.Delete(name, GuestBrowserAccess.Cookie());
+            return Respond(result);
         }).RequireRateLimiting("qr-read").WithName("GuestSession").Produces<GuestSession>();
 
         var areas = group.MapGroup("/areas")

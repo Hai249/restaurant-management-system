@@ -6,6 +6,7 @@ using Restaurant.Modules.Sales.Domain;
 using Restaurant.Modules.Sales.Infrastructure.Persistence;
 using Restaurant.Modules.SalesDay.Contracts;
 using Restaurant.Modules.Seating.Application;
+using Restaurant.Modules.Seating.Presentation;
 
 namespace Restaurant.Api.Modules;
 
@@ -42,7 +43,7 @@ internal static class GuestOrders
             [FromHeader(Name = "Idempotency-Key")] string? requestKey, CancellationToken ct) =>
         {
             http.Response.Headers.CacheControl = "no-store";
-            if (Token(http) is not { } token) return Problem("qr.token.missing", 401);
+            if (GuestBrowserAccess.Token(http.Request) is not { } token) return Problem("qr.token.missing", 401);
             Guid.TryParse(requestKey, out var key);
             var result = await service.SubmitAsync(token, key, body.Lines, ct);
             if (result.Value is { } receipt)
@@ -62,7 +63,7 @@ internal static class GuestOrders
             [FromServices] SalesDbContext sales, CancellationToken ct) =>
         {
             http.Response.Headers.CacheControl = "no-store";
-            if (Token(http) is not { } token) return Problem("qr.token.missing", 401);
+            if (GuestBrowserAccess.Token(http.Request) is not { } token) return Problem("qr.token.missing", 401);
             var access = await sessions.FindAsync(token, ct);
             if (access.Value is not { } session) return Problem(access.Error!, 401);
             var batch = await (from b in sales.Batches.AsNoTracking()
@@ -78,7 +79,7 @@ internal static class GuestOrders
             CancellationToken ct) =>
         {
             http.Response.Headers.CacheControl = "no-store";
-            if (Token(http) is not { } token) return Problem("qr.token.missing", 401);
+            if (GuestBrowserAccess.Token(http.Request) is not { } token) return Problem("qr.token.missing", 401);
             var result = await service.CancelAsync(token, id, ct);
             if (result.Value is { } receipt) return Results.Ok(receipt);
             var status = result.Error switch
@@ -92,12 +93,6 @@ internal static class GuestOrders
             return Problem(result.Error!, status);
         }).RequireRateLimiting("qr-submit").WithName("GuestCancelBatch").Produces<GuestBatchReceipt>()
             .ProducesProblem(401).ProducesProblem(404).ProducesProblem(409).ProducesProblem(429);
-    }
-
-    private static string? Token(HttpContext http)
-    {
-        var header = http.Request.Headers.Authorization.ToString();
-        return header.StartsWith("Guest ", StringComparison.OrdinalIgnoreCase) ? header[6..] : null;
     }
 
     private static IResult Problem(string code, int status, IReadOnlyList<LineError>? lineErrors = null) =>

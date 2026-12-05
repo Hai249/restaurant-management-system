@@ -2128,7 +2128,19 @@
               }
             }
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "X-Guest-Client",
+            "in": "header",
+            "required": false,
+            "description": "Browser tab ID used to select the guest's HttpOnly cookie. The ID alone does not authorize access.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
       }
     },
     "/api/catalog/availability": {
@@ -4978,6 +4990,9 @@
           },
           "429": {
             "description": "Too Many Requests"
+          },
+          "204": {
+            "description": "No Content"
           }
         },
         "requestBody": {
@@ -4989,7 +5004,19 @@
               }
             }
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "X-Guest-Client",
+            "in": "header",
+            "required": false,
+            "description": "Browser tab ID. If supplied, exchange sets a Secure HttpOnly cookie and returns 204 instead of a token body.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
       }
     },
     "/api/public/guest-access/session": {
@@ -5016,7 +5043,19 @@
             "description": "Too Many Requests"
           }
         },
-        "description": "Requires the session-scoped Authorization: Guest <token> header."
+        "description": "Requires the session-scoped Authorization: Guest <token> header.",
+        "parameters": [
+          {
+            "name": "X-Guest-Client",
+            "in": "header",
+            "required": false,
+            "description": "Browser tab ID used to select the guest's HttpOnly cookie. The ID alone does not authorize access.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
       }
     },
     "/api/reporting/daily": {
@@ -6213,6 +6252,16 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "X-Guest-Client",
+            "in": "header",
+            "required": false,
+            "description": "Browser tab ID used to select the guest's HttpOnly cookie. The ID alone does not authorize access.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         ],
         "requestBody": {
@@ -6305,6 +6354,16 @@
               "type": "integer",
               "format": "int64"
             }
+          },
+          {
+            "name": "X-Guest-Client",
+            "in": "header",
+            "required": false,
+            "description": "Browser tab ID used to select the guest's HttpOnly cookie. The ID alone does not authorize access.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         ],
         "responses": {
@@ -6366,6 +6425,16 @@
               "pattern": "^-?(?:0|[1-9]\\d*)$",
               "type": "integer",
               "format": "int64"
+            }
+          },
+          {
+            "name": "X-Guest-Client",
+            "in": "header",
+            "required": false,
+            "description": "Browser tab ID used to select the guest's HttpOnly cookie. The ID alone does not authorize access.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
             }
           }
         ],
@@ -9872,6 +9941,13 @@
           "canSubmitOrders": {
             "type": "boolean",
             "default": false
+          },
+          "grantId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           }
         }
       },

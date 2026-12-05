@@ -4021,6 +4021,8 @@ export interface components {
             expiresAt: string;
             /** @default false */
             canSubmitOrders: boolean;
+            /** Format: uuid */
+            grantId?: null | string;
         };
         BusinessReport: {
             /** Format: date */
@@ -6307,7 +6309,10 @@ export interface operations {
     CatalogPublicMenu: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Browser tab ID used to select the guest's HttpOnly cookie. The ID alone does not authorize access. */
+                "X-Guest-Client"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -7303,7 +7308,10 @@ export interface operations {
     GuestExchange: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Browser tab ID. If supplied, exchange sets a Secure HttpOnly cookie and returns 204 instead of a token body. */
+                "X-Guest-Client"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -7321,6 +7329,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["GuestToken"];
                 };
+            };
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Bad Request */
             400: {
@@ -7348,7 +7363,10 @@ export interface operations {
     GuestSession: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Browser tab ID used to select the guest's HttpOnly cookie. The ID alone does not authorize access. */
+                "X-Guest-Client"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -8268,6 +8286,8 @@ export interface operations {
             query?: never;
             header?: {
                 "Idempotency-Key"?: string;
+                /** @description Browser tab ID used to select the guest's HttpOnly cookie. The ID alone does not authorize access. */
+                "X-Guest-Client"?: string;
             };
             path?: never;
             cookie?: never;
@@ -8337,7 +8357,10 @@ export interface operations {
     GuestTrackBatch: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Browser tab ID used to select the guest's HttpOnly cookie. The ID alone does not authorize access. */
+                "X-Guest-Client"?: string;
+            };
             path: {
                 id: number;
             };
@@ -8386,7 +8409,10 @@ export interface operations {
     GuestCancelBatch: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Browser tab ID used to select the guest's HttpOnly cookie. The ID alone does not authorize access. */
+                "X-Guest-Client"?: string;
+            };
             path: {
                 id: number;
             };
