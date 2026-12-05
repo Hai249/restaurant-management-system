@@ -38,7 +38,9 @@ function InventoryWorkspace() {
         !currentDay.isError && currentDay.data?.status === "DANG_BAN";
     const api = createInventoryApi();
     const client = useQueryClient();
-    const [tab, setTab] = useState<"catalog" | "counts" | "adjust">("catalog");
+    const [tab, setTab] = useState<"catalog" | "counts" | "adjust">(
+        canManageCatalog ? "catalog" : "counts",
+    );
     const catalog = useQuery({
         queryKey: ["inventory", "catalog"],
         queryFn: api.catalog,
