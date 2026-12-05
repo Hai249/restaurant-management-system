@@ -7,6 +7,11 @@ public interface IBillingDayGate
     Task<bool> RequireOpenAsync(DbTransaction transaction, Guid dayId, CancellationToken ct);
 }
 
+public interface IBillingAudit
+{
+    Task AppendAsync(string action, string entity, long id, Guid actor, Guid day, string? reason, CancellationToken ct);
+}
+
 public sealed record CollectPayment(Guid BusinessDayId, string Method, long Amount, long? Tendered, string? BankReference);
 public sealed record TransferDecision(Guid BusinessDayId);
 public sealed record WaiveBalance(Guid BusinessDayId, long Amount, string Reason);

@@ -59,6 +59,10 @@ public static class ModuleRegistration
         services.AddSingleton<Restaurant.Shared.Contracts.IIntegrationEventHandler>(new AcknowledgedEventHandler("sales.portion.edited"));
         services.AddSingleton<Restaurant.Shared.Contracts.IIntegrationEventHandler>(new AcknowledgedEventHandler("salesday.day.closed"));
         services.AddBillingModule();
+        services.AddScoped<Restaurant.Modules.Billing.Application.IBillingAudit, BillingAudit>();
+        services.AddHttpClient("MoMo", client => client.Timeout = TimeSpan.FromSeconds(15))
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+        services.AddScoped<MomoPayments>();
         services.AddScoped<Restaurant.Modules.Billing.Application.ICloseOrder, OrderClosing>();
         services.AddInventoryModule();
         services.AddScoped<Restaurant.Modules.Inventory.Application.IInventoryAudit, InventoryAudit>();
@@ -100,6 +104,7 @@ public static class ModuleRegistration
         endpoints.MapFulfillmentEndpoints();
         endpoints.MapHub<OperationsHub>("/hubs/operations", options => options.CloseOnAuthenticationExpiration = true);
         endpoints.MapBillingEndpoints();
+        MomoPayments.Map(endpoints);
         endpoints.MapBillingLookup();
         endpoints.MapInventoryEndpoints();
         endpoints.MapSalesDayEndpoints();

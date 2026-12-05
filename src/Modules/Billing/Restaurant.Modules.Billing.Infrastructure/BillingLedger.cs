@@ -9,7 +9,7 @@ using Restaurant.Modules.Billing.Infrastructure.Persistence;
 
 namespace Restaurant.Modules.Billing.Infrastructure;
 
-public sealed partial class BillingLedger(BillingDbContext db, IBillingDayGate days, IConfiguration configuration) : IBillingLedger
+public sealed partial class BillingLedger(BillingDbContext db, IBillingDayGate days, IConfiguration configuration, IBillingAudit audit) : IBillingLedger
 {
     private const long MaxMoney = 999999999999999999L;
     private const string Invalid = "billing.input.invalid";
@@ -63,6 +63,7 @@ public sealed partial class BillingLedger(BillingDbContext db, IBillingDayGate d
             db.Add(payment);
             await db.SaveChangesAsync(ct);
             if (cash) await DocumentAsync(invoice, payment, actor, request.BusinessDayId, ct);
+            await audit.AppendAsync(cash ? "billing.cash.collected" : "billing.transfer.requested", "ThanhToan", payment.Id, actor, request.BusinessDayId, null, ct);
             return new(payment.Id);
         }, ct);
     }
@@ -72,6 +73,9 @@ public sealed partial class BillingLedger(BillingDbContext db, IBillingDayGate d
         {
             var payment = await db.Set<ThanhToan>().SingleOrDefaultAsync(x => x.HoaDonId == invoice.Id && x.Id == paymentId, ct);
             if (payment is null) return new(null, "billing.payment.not_found");
+            if (confirm && payment.MaThamChieuNganHang?.StartsWith("MoMo-", StringComparison.Ordinal) == true &&
+                (!Guid.TryParse(configuration["Momo:ServiceActorId"], out var serviceActor) || actor != serviceActor))
+                return new(null, "billing.momo.provider_confirmation_required");
             if (payment.NgayBanId != request.BusinessDayId || payment.PhuongThuc != "CHUYEN_KHOAN" || payment.TrangThai != "CHO_XAC_NHAN")
                 return new(null, "billing.payment.not_pending");
             if (confirm && payment.SoTien > bill.Due) return new(null, Excess);
@@ -79,6 +83,7 @@ public sealed partial class BillingLedger(BillingDbContext db, IBillingDayGate d
             payment.XacNhanLuc = confirm ? DateTime.UtcNow : null;
             await db.SaveChangesAsync(ct);
             if (confirm) await DocumentAsync(invoice, payment, actor, request.BusinessDayId, ct);
+            await audit.AppendAsync(confirm ? "billing.transfer.confirmed" : "billing.transfer.cancelled", "ThanhToan", payment.Id, actor, request.BusinessDayId, null, ct);
             return new(payment.Id);
         }, ct);
 
@@ -102,6 +107,7 @@ public sealed partial class BillingLedger(BillingDbContext db, IBillingDayGate d
             db.Add(waiver);
             await db.SaveChangesAsync(ct);
             await DocumentAsync(invoice, null, actor, request.BusinessDayId, ct);
+            await audit.AppendAsync("billing.waiver.approved", "MienThu", waiver.Id, actor, request.BusinessDayId, waiver.LyDo, ct);
             return new(waiver.Id);
         }, ct);
     }

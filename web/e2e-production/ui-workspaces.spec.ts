@@ -914,6 +914,77 @@ test("cash collection keeps input across tabs and retries the same payment key",
     ).toBeLessThanOrEqual(390);
 });
 
+test("MoMo QR can be reopened and disappears when the invoice receives payment", async ({
+    page,
+}) => {
+    await mockIdentity(page, {
+        permissions: ["sales.orders.manage", "billing.payments.collect"],
+    });
+    await readFixtures(page);
+    let order = "";
+    let paid = false;
+    const payUrl = "https://test.momo.vn/checkout";
+    await page.route("**/api/billing/orders/1/invoice", (route) =>
+        route.fulfill({
+            json: {
+                id: 9,
+                orderId: 1,
+                obligation: 50000,
+                netCollected: paid ? 50000 : 0,
+                due: paid ? 0 : 50000,
+                reserved: order && !paid ? 50000 : 0,
+                available: order ? 0 : 50000,
+                payments: order
+                    ? [
+                          {
+                              id: 1,
+                              method: "CHUYEN_KHOAN",
+                              amount: 50000,
+                              bankReference: "MoMo-" + order,
+                              status: paid ? "THANH_CONG" : "CHO_XAC_NHAN",
+                          },
+                      ]
+                    : [],
+            },
+        }),
+    );
+    await page.route("**/api/billing/invoices/9/momo", async (route) => {
+        expect(route.request().postDataJSON()).toEqual({
+            businessDayId: "day",
+            amount: 50000,
+        });
+        order = (await route
+            .request()
+            .headerValue("Idempotency-Key"))!.replaceAll("-", "");
+        return route.fulfill({
+            status: 502,
+            json: { code: "billing.momo.create_unconfirmed" },
+        });
+    });
+    await page.route("**/api/billing/momo/*/resume", (route) => {
+        expect(new URL(route.request().url()).pathname).toContain(
+            "/" + order + "/resume",
+        );
+        return route.fulfill({ json: { payUrl } });
+    });
+    await page.goto("/orders?orderId=1&tab=pay");
+    await page
+        .getByRole("button", { name: "Tạo QR MoMo · 50.000 VND" })
+        .click();
+    await page.reload();
+    await page.getByRole("button", { name: "Hiện QR MoMo" }).click();
+    const qr = page.getByRole("img", { name: "QR MoMo thanh toán 50.000 VND" });
+    await expect(qr).toBeVisible();
+    await expect(
+        page.getByRole("link", { name: "Mở trang thanh toán MoMo" }),
+    ).toHaveAttribute("href", payUrl);
+    paid = true;
+    await expect(page.getByTestId("invoice-due")).toHaveText("0 VND", {
+        timeout: 10000,
+    });
+    await expect(qr).toHaveCount(0);
+});
+
 test("staff counts never request the manager-only ingredient catalog", async ({
     page,
 }) => {
