@@ -1,6 +1,8 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
+using Restaurant.Modules.Fulfillment.Domain;
+using Restaurant.Modules.Fulfillment.Infrastructure.Persistence;
 using Restaurant.Modules.Sales.Application;
 using Restaurant.Modules.Sales.Domain;
 using Restaurant.Modules.Sales.Infrastructure.Persistence;
@@ -60,7 +62,7 @@ internal static class GuestOrders
             .ProducesProblem(401).ProducesProblem(409).ProducesProblem(429);
 
         batches.MapGet("/{id:long}", async (long id, HttpContext http, [FromServices] IGuestOrderSessions sessions,
-            [FromServices] SalesDbContext sales, CancellationToken ct) =>
+            [FromServices] SalesDbContext sales, [FromServices] FulfillmentDbContext fulfillment, CancellationToken ct) =>
         {
             http.Response.Headers.CacheControl = "no-store";
             if (GuestBrowserAccess.Token(http.Request) is not { } token) return Problem("qr.token.missing", 401);
@@ -71,7 +73,11 @@ internal static class GuestOrders
                                where b.Id == id && b.QuyenTruyCapKhachId == session.GrantId &&
                                    order.PhienSuDungId == session.SessionId
                                select new { b.Id, b.TrangThai }).SingleOrDefaultAsync(ct);
-            return batch is null ? Problem(SalesErrors.BatchNotFound, 404) : Results.Ok(GuestBatchReceipt.From(batch.Id, batch.TrangThai));
+            if (batch is null) return Problem(SalesErrors.BatchNotFound, 404);
+            var receipt = GuestBatchReceipt.From(batch.Id, batch.TrangThai);
+            if (batch.TrangThai == BatchStatus.Confirmed)
+                receipt = receipt with { Progress = await ReadProgressAsync(batch.Id, sales, fulfillment, ct) };
+            return Results.Ok(receipt);
         }).RequireRateLimiting("qr-read").WithName("GuestTrackBatch").Produces<GuestBatchReceipt>()
             .ProducesProblem(401).ProducesProblem(404).ProducesProblem(429);
 
@@ -93,6 +99,34 @@ internal static class GuestOrders
             return Problem(result.Error!, status);
         }).RequireRateLimiting("qr-submit").WithName("GuestCancelBatch").Produces<GuestBatchReceipt>()
             .ProducesProblem(401).ProducesProblem(404).ProducesProblem(409).ProducesProblem(429);
+    }
+
+    private static async Task<GuestBatchProgress> ReadProgressAsync(long batchId, SalesDbContext sales,
+        FulfillmentDbContext fulfillment, CancellationToken ct)
+    {
+        var portions = await sales.Portions.AsNoTracking().Where(portion => portion.DotGoiMonId == batchId)
+            .Select(portion => new { portion.Id, portion.TrangThai }).ToArrayAsync(ct);
+        var activeIds = portions.Where(portion => portion.TrangThai != PortionStatus.Cancelled).Select(portion => portion.Id).ToArray();
+        var latest = await fulfillment.Tickets.AsNoTracking()
+            .Where(ticket => activeIds.Contains(ticket.ChiTietDonId) &&
+                !fulfillment.Tickets.Any(newer => newer.ChiTietDonId == ticket.ChiTietDonId && newer.Lan > ticket.Lan))
+            .ToDictionaryAsync(ticket => ticket.ChiTietDonId, ticket => ticket.TrangThai, ct);
+        var statuses = activeIds.Select(id => latest.GetValueOrDefault(id)).ToArray();
+        var served = statuses.Count(status => status == TicketStatus.Served);
+        var cancelled = portions.Length - activeIds.Length + statuses.Count(status => status == TicketStatus.Cancelled);
+        var remaining = portions.Length - served - cancelled;
+        var status = portions.Length switch
+        {
+            0 => BatchStatus.Confirmed,
+            _ when cancelled == portions.Length => BatchStatus.Cancelled,
+            _ when remaining == 0 => "DA_PHUC_VU",
+            _ when statuses.Count(state => state == TicketStatus.Ready) == remaining => TicketStatus.Ready,
+            _ when statuses.Any(state => state is TicketStatus.InProgress or TicketStatus.Ready or TicketStatus.Served or TicketStatus.Failed)
+                => TicketStatus.InProgress,
+            _ when latest.Count > 0 => "CHO_CHE_BIEN",
+            _ => BatchStatus.Confirmed
+        };
+        return new(status, portions.Length, served, cancelled);
     }
 
     private static IResult Problem(string code, int status, IReadOnlyList<LineError>? lineErrors = null) =>

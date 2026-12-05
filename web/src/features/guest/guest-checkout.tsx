@@ -13,7 +13,13 @@ type Line = {
     note: string;
     optionIds: string[];
 };
-type Receipt = { id: string; status: string };
+type Progress = {
+    status: string;
+    total: number;
+    served: number;
+    cancelled: number;
+};
+type Receipt = { id: string; status: string; progress?: Progress | null };
 type Request = { body: string; key: string };
 type SavedCheckout = { receipt: Receipt | null; request: Request | null };
 const statuses: Record<string, string> = {
@@ -22,10 +28,12 @@ const statuses: Record<string, string> = {
     DA_TU_CHOI: "Đã từ chối",
     DA_HUY: "Đã hủy",
     HUY: "Đã hủy",
+    CHO_CHE_BIEN: "Chờ chế biến",
     DANG_LAM: "Đang chế biến",
+    SAN_SANG: "Sẵn sàng phục vụ",
     DA_PHUC_VU: "Đã phục vụ",
 };
-const finalStatuses = ["DA_TU_CHOI", "DA_HUY", "HUY", "DA_PHUC_VU"];
+const finalStatuses = ["DA_TU_CHOI", "DA_HUY", "HUY"];
 const endpoint = "/api/public/guest-access/batches";
 
 function waitMs(r: Response) {
@@ -299,7 +307,17 @@ export function GuestCheckout({
             {message && <p role="alert">{message}</p>}
             {receipt && !denied && grantId && (
                 <p aria-live="polite">
-                    Đợt vừa gửi · {statuses[receipt.status] ?? receipt.status}
+                    Đợt vừa gửi ·{" "}
+                    {statuses[receipt.progress?.status ?? receipt.status] ??
+                        receipt.status}
+                    {receipt.progress && receipt.progress.cancelled > 0 && (
+                        <>
+                            {" "}
+                            · Đã phục vụ {receipt.progress.served}/
+                            {receipt.progress.total} phần · Hủy{" "}
+                            {receipt.progress.cancelled} phần
+                        </>
+                    )}
                 </p>
             )}
             {tracking && <p aria-live="polite">{tracking}</p>}

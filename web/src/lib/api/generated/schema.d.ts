@@ -4349,6 +4349,7 @@ export interface components {
         GuestBatchReceipt: {
             id: string;
             status: string;
+            progress?: null | components["schemas"]["GuestBatchProgress"];
         };
         BillAdjustment: {
             /** Format: int64 */
@@ -4362,6 +4363,15 @@ export interface components {
             approvedBy: string;
             /** Format: date-time */
             createdAt: string;
+        };
+        GuestBatchProgress: {
+            status: string;
+            /** Format: int32 */
+            total: number | string;
+            /** Format: int32 */
+            served: number | string;
+            /** Format: int32 */
+            cancelled: number | string;
         };
     };
     responses: never;
