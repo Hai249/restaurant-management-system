@@ -28,6 +28,7 @@ export function OrderComposer({
     onSend: (lines: Line[]) => Promise<boolean>;
 }) {
     const [drafts, setDrafts] = useState<Record<number, Line[]>>({});
+    const [menuGroup, setMenuGroup] = useState("");
     const [search, setSearch] = useState("");
     const [itemId, setItem] = useState("");
     const [variantId, setVariant] = useState("");
@@ -79,14 +80,33 @@ export function OrderComposer({
                 <label className="grid gap-2 text-sm font-medium">
                     Tìm món
                     <input
-                        className="min-h-11 rounded-md border bg-background px-3"
+                        className="min-h-11 min-w-0 w-full rounded-md border bg-background px-3"
                         placeholder="Tên hoặc mã món"
                         value={search}
                         onChange={(event) => setSearch(event.target.value)}
                     />
                 </label>
+                <div className="menu-categories" aria-label="Danh mục thực đơn">
+                    {[
+                        { id: "", name: "Tất cả" },
+                        ...(menu?.groups.filter((group) => group.active) ?? []),
+                    ].map((group) => (
+                        <button
+                            key={group.id}
+                            type="button"
+                            aria-pressed={menuGroup === group.id}
+                            onClick={() => setMenuGroup(group.id)}
+                        >
+                            {group.name}
+                        </button>
+                    ))}
+                </div>
                 <div className="grid gap-3 sm:grid-cols-2">
                     {items
+                        .filter(
+                            (value) =>
+                                !menuGroup || value.groupId === menuGroup,
+                        )
                         .filter((value) =>
                             `${value.name} ${value.code}`
                                 .toLocaleLowerCase("vi")
@@ -186,11 +206,11 @@ export function OrderComposer({
                         }
                     }}
                 >
-                    <label className="grid gap-1 text-sm">
+                    <label className="grid min-w-0 gap-1 text-sm">
                         Món
                         <select
                             aria-label="Món"
-                            className="min-h-11 rounded-md border bg-background p-2"
+                            className="min-h-11 min-w-0 w-full rounded-md border bg-background p-2"
                             value={itemId}
                             disabled={blocked}
                             onChange={(event) => choose(event.target.value)}
@@ -203,11 +223,11 @@ export function OrderComposer({
                             ))}
                         </select>
                     </label>
-                    <label className="grid gap-1 text-sm">
+                    <label className="grid min-w-0 gap-1 text-sm">
                         Size / biến thể
                         <select
                             aria-label="Size / biến thể"
-                            className="min-h-11 rounded-md border bg-background p-2"
+                            className="min-h-11 min-w-0 w-full rounded-md border bg-background p-2"
                             value={variant?.id ?? ""}
                             disabled={blocked}
                             onChange={(event) => setVariant(event.target.value)}
@@ -274,7 +294,7 @@ export function OrderComposer({
                             )
                         );
                     })}
-                    <label className="grid gap-1 text-sm">
+                    <label className="grid min-w-0 gap-1 text-sm">
                         Số phần
                         <QuantityStepper
                             value={quantity}
@@ -283,11 +303,11 @@ export function OrderComposer({
                             disabled={blocked}
                         />
                     </label>
-                    <label className="grid gap-1 text-sm">
+                    <label className="grid min-w-0 gap-1 text-sm">
                         Ghi chú
                         <input
                             aria-label="Ghi chú"
-                            className="min-h-11 rounded-md border bg-background px-3"
+                            className="min-h-11 min-w-0 w-full rounded-md border bg-background px-3"
                             maxLength={500}
                             value={note}
                             disabled={blocked}

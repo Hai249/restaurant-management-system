@@ -176,7 +176,7 @@ function OrdersWorkspace() {
     if (!allowed)
         return <p role="status">Bạn không có quyền quản lý đơn hàng.</p>;
     return (
-        <div className="space-y-6">
+        <div className="orders-workspace redesign-page">
             <header className="flex flex-wrap items-center justify-between gap-3">
                 <h1 className="text-2xl font-semibold">Đơn hàng</h1>
                 <Link href="/tables" className="underline">
@@ -246,9 +246,14 @@ function OrdersWorkspace() {
                     </Link>
                 </p>
             )}
-            <div className="grid gap-5 lg:grid-cols-[15rem_minmax(0,1fr)]">
-                <section className="min-w-0 space-y-4 lg:border-r lg:pr-4">
-                    <h2 className="text-lg font-semibold">Đơn đang mở</h2>
+            <div className="order-layout" data-stage={tab}>
+                <aside className="order-list">
+                    <div className="panel-heading">
+                        <h2>Đơn đang mở</h2>
+                        <span className="count-pill">
+                            {orders.data?.total ?? "—"}
+                        </span>
+                    </div>
                     {orders.isLoading && <p role="status">Đang tải đơn…</p>}
                     {!orders.isLoading && orders.data?.items.length === 0 && (
                         <p>Chưa có đơn mở.</p>
@@ -375,8 +380,8 @@ function OrdersWorkspace() {
                             </Button>
                         </form>
                     </details>
-                </section>
-                <div className="space-y-6">
+                </aside>
+                <div className="order-detail space-y-6">
                     {order ? (
                         <>
                             <section className="space-y-4">

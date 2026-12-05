@@ -230,7 +230,7 @@ export function GuestCheckout({
     return (
         <section
             aria-label="Giỏ và trạng thái gọi món"
-            className="sticky bottom-0 z-30 mx-auto max-w-xl space-y-1 rounded-xl bg-white px-4 py-2 shadow-sm"
+            className="guest-checkout sticky bottom-0 z-30 mx-auto max-w-xl space-y-1 rounded-xl bg-white px-4 py-2 shadow-sm"
         >
             {count > 0 && (
                 <>
@@ -249,7 +249,7 @@ export function GuestCheckout({
                         </p>
                     )}
                     <button
-                        className="rounded-lg bg-red-700 px-4 py-3 font-semibold text-white disabled:bg-slate-600"
+                        className="rounded-lg bg-primary px-4 py-3 font-semibold text-white disabled:bg-slate-600"
                         disabled={
                             !token ||
                             !valid ||

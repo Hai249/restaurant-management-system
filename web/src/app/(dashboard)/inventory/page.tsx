@@ -26,6 +26,10 @@ export default function InventoryPage() {
 function InventoryWorkspace() {
     const { user } = useAuth();
     const { can } = usePermissions();
+    const canCatalog = can("inventory.catalog.manage");
+    const canEnter = can("inventory.counts.enter");
+    const canApprove = can("inventory.counts.approve");
+    const canCount = canEnter || canApprove;
     const canAdjust =
         user?.roles.includes("Manager") && can("inventory.adjustments.approve");
     const currentDay = useQuery({
@@ -38,9 +42,8 @@ function InventoryWorkspace() {
         !currentDay.isError && currentDay.data?.status === "DANG_BAN";
     const api = createInventoryApi();
     const client = useQueryClient();
-    const canCatalog = can("inventory.catalog.manage");
     const [tab, setTab] = useState<"catalog" | "counts" | "adjust">(
-        canCatalog ? "catalog" : "counts",
+        canCatalog ? "catalog" : canCount ? "counts" : "adjust",
     );
     const catalog = useQuery({
         queryKey: ["inventory", "catalog"],
@@ -51,7 +54,7 @@ function InventoryWorkspace() {
     const counts = useQuery({
         queryKey: ["inventory", "counts", day],
         queryFn: () => api.counts(day),
-        enabled: tab === "counts" && Boolean(day),
+        enabled: canCount && tab === "counts" && Boolean(day),
         retry: false,
     });
     const [message, setMessage] = useState("");
@@ -98,7 +101,7 @@ function InventoryWorkspace() {
     }
 
     return (
-        <section className="space-y-4">
+        <section className="inventory-workspace space-y-4">
             <header className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                     <h1 className="flex items-center gap-2 text-2xl font-semibold">
@@ -120,7 +123,8 @@ function InventoryWorkspace() {
                         if (tab === "catalog" && canCatalog)
                             void catalog.refetch();
                         void currentDay.refetch();
-                        if (tab === "counts" && day) void counts.refetch();
+                        if (tab === "counts" && canCount && day)
+                            void counts.refetch();
                     }}
                 >
                     <RefreshCw size={16} />
@@ -135,12 +139,14 @@ function InventoryWorkspace() {
                         Nguyên liệu
                     </Button>
                 )}
-                <Button
-                    variant={tab === "counts" ? "default" : "ghost"}
-                    onClick={() => setTab("counts")}
-                >
-                    Số đếm cuối ngày
-                </Button>
+                {canCount && (
+                    <Button
+                        variant={tab === "counts" ? "default" : "ghost"}
+                        onClick={() => setTab("counts")}
+                    >
+                        Số đếm cuối ngày
+                    </Button>
+                )}
                 {canAdjust && (
                     <Button
                         variant={tab === "adjust" ? "default" : "ghost"}
@@ -227,6 +233,8 @@ function InventoryWorkspace() {
                             key={String(row.ingredientId) + ":" + day}
                             row={row}
                             busy={busy || !dayOpen}
+                            canEnter={canEnter}
+                            canApprove={canApprove}
                             onSave={(quantity, approve) =>
                                 void update(row, quantity, approve)
                             }
@@ -242,12 +250,15 @@ function CountRow({
     row,
     busy,
     onSave,
+    canEnter,
+    canApprove,
 }: {
     row: StockCount;
     busy: boolean;
+    canEnter: boolean;
+    canApprove: boolean;
     onSave: (quantity: number, approve: boolean) => void;
 }) {
-    const { can } = usePermissions();
     const [quantity, setQuantity] = useState(
         Number(row.draft ?? row.openingQuantity),
     );
@@ -266,14 +277,14 @@ function CountRow({
                     className="w-24 rounded border p-2 text-right"
                     type="number"
                     min="0"
-                    disabled={busy || !can("inventory.counts.enter")}
+                    disabled={busy || !canEnter}
                     step="0.001"
                     value={quantity}
                     onChange={(event) =>
                         setQuantity(Number(event.target.value))
                     }
                 />
-                {can("inventory.counts.enter") && (
+                {canEnter && (
                     <Button
                         disabled={
                             busy || !Number.isFinite(quantity) || quantity < 0
@@ -283,7 +294,7 @@ function CountRow({
                         Lưu nháp
                     </Button>
                 )}
-                {can("inventory.counts.approve") && (
+                {canApprove && (
                     <Button
                         disabled={
                             busy ||

@@ -339,7 +339,7 @@ export function KitchenLive({
         return <p role="status">Bạn không có quyền xem hàng đợi này.</p>;
     return (
         <section
-            className="space-y-4"
+            className="kitchen-workspace space-y-4"
             aria-label={servingOnly ? "Món chờ giao" : "Hàng đợi bếp và bar"}
         >
             <header className="flex flex-wrap items-center justify-between gap-3">
@@ -454,114 +454,95 @@ export function KitchenLive({
                     </button>
                 ))}
             </nav>
-            <div className="min-w-0">
-                {columns
-                    .filter(([status]) => status === activeStatus)
-                    .map(([status, label]) => (
-                        <section key={status} aria-label={label}>
-                            <h3 className="mb-2 font-semibold">{label}</h3>
-                            <ul
-                                className={
-                                    servingOnly
-                                        ? "grid gap-3"
-                                        : "grid gap-3 sm:grid-cols-2 xl:grid-cols-3"
-                                }
-                            >
-                                {scopedTickets
-                                    .filter(
+            <div className={servingOnly ? "serving-board" : "kds-board"}>
+                {columns.map(([status, label]) => (
+                    <section
+                        key={status}
+                        aria-label={label}
+                        className="kds-column"
+                        data-selected={status === activeStatus}
+                        data-status={status}
+                    >
+                        <h3 className="kds-column-title">
+                            {label}
+                            <span>
+                                {
+                                    scopedTickets.filter(
                                         (ticket) => ticket.status === status,
-                                    )
-                                    .map((ticket) => {
-                                        const action = actionFor(ticket);
-                                        return (
-                                            <li
-                                                key={String(ticket.id)}
-                                                className={cn(
-                                                    "min-w-0 space-y-3 break-words rounded-md border border-t-4 bg-card p-4",
-                                                    status === "MOI"
-                                                        ? "border-t-amber-500"
-                                                        : status === "DANG_LAM"
-                                                          ? "border-t-blue-500"
-                                                          : "border-t-emerald-600",
-                                                )}
-                                            >
-                                                <strong className="block text-sm text-muted-foreground">
-                                                    Phiếu #{ticket.id} ·{" "}
-                                                    {ticket.station === "BEP"
-                                                        ? "Bếp"
-                                                        : "Bar"}
-                                                </strong>
-                                                <p className="text-lg font-semibold">
-                                                    {ticket.dishName ??
-                                                        `Phần món #${ticket.portionId}`}
-                                                </p>
-                                                <p>
-                                                    {ticket.variantName}{" "}
-                                                    {ticket.optionNames?.join(
-                                                        ", ",
+                                    ).length
+                                }
+                            </span>
+                        </h3>
+                        <ul className="kds-tickets">
+                            {scopedTickets
+                                .filter((ticket) => ticket.status === status)
+                                .map((ticket) => {
+                                    const action = actionFor(ticket);
+                                    return (
+                                        <li
+                                            key={String(ticket.id)}
+                                            className="kds-ticket"
+                                        >
+                                            <strong>
+                                                Phiếu #{ticket.id} ·{" "}
+                                                {ticket.station === "BEP"
+                                                    ? "Bếp"
+                                                    : "Bar"}
+                                            </strong>
+                                            <p className="font-semibold">
+                                                {ticket.dishName ??
+                                                    `Phần món #${ticket.portionId}`}
+                                            </p>
+                                            <p>
+                                                {ticket.variantName}{" "}
+                                                {ticket.optionNames?.join(", ")}
+                                            </p>
+                                            {ticket.note && (
+                                                <p>Ghi chú: {ticket.note}</p>
+                                            )}
+                                            <p>{ticket.orderCode}</p>
+                                            <WaitingTimer
+                                                since={ticket.createdAt}
+                                            />
+                                            {action && (
+                                                <Button
+                                                    disabled={
+                                                        busy !== null ||
+                                                        connection !== "live"
+                                                    }
+                                                    onClick={() =>
+                                                        void transition(ticket)
+                                                    }
+                                                >
+                                                    {busy ===
+                                                    Number(ticket.id) ? (
+                                                        "Đang cập nhật…"
+                                                    ) : (
+                                                        <>
+                                                            <Check
+                                                                aria-hidden="true"
+                                                                size={16}
+                                                            />
+                                                            {action.label}
+                                                        </>
                                                     )}
-                                                </p>
-                                                {ticket.note && (
-                                                    <p className="border-l-2 border-amber-500 bg-amber-50 p-2 text-sm">
-                                                        Ghi chú: {ticket.note}
-                                                    </p>
-                                                )}
-                                                <p className="text-sm font-medium">
-                                                    {ticket.orderCode}
-                                                </p>
-                                                <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-3">
-                                                    <WaitingTimer
-                                                        since={ticket.createdAt}
-                                                    />
-                                                    {action && (
-                                                        <Button
-                                                            disabled={
-                                                                busy !== null ||
-                                                                connection !==
-                                                                    "live"
-                                                            }
-                                                            onClick={() =>
-                                                                void transition(
-                                                                    ticket,
-                                                                )
-                                                            }
-                                                        >
-                                                            {busy ===
-                                                            Number(
-                                                                ticket.id,
-                                                            ) ? (
-                                                                "Đang cập nhật…"
-                                                            ) : (
-                                                                <>
-                                                                    <Check
-                                                                        aria-hidden="true"
-                                                                        size={
-                                                                            16
-                                                                        }
-                                                                    />
-                                                                    {
-                                                                        action.label
-                                                                    }
-                                                                </>
-                                                            )}
-                                                        </Button>
-                                                    )}
-                                                </div>
-                                            </li>
-                                        );
-                                    })}
-                            </ul>
-                            {!error &&
-                                connection === "live" &&
-                                scopedTickets.filter(
-                                    (ticket) => ticket.status === status,
-                                ).length === 0 && (
-                                    <p className="p-3 text-sm text-muted-foreground">
-                                        Chưa có món trong trạng thái này.
-                                    </p>
-                                )}
-                        </section>
-                    ))}
+                                                </Button>
+                                            )}
+                                        </li>
+                                    );
+                                })}
+                        </ul>
+                        {!error &&
+                            connection === "live" &&
+                            scopedTickets.filter(
+                                (ticket) => ticket.status === status,
+                            ).length === 0 && (
+                                <p className="p-3 text-sm text-muted-foreground">
+                                    Chưa có món trong trạng thái này.
+                                </p>
+                            )}
+                    </section>
+                ))}
             </div>
         </section>
     );
