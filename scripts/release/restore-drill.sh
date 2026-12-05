@@ -41,5 +41,32 @@ EXEC(@sql);
 DBCC CHECKDB ([%s]) WITH NO_INFOMSGS;
 GO
 " "$container_path" "$database" "$database" "$container_path" "$database" "$database" | sql_run
-printf '{"status":"DATABASE_RESTORED","database":"%s","object":"%s","utc":"%s","apiProbe":"PENDING"}\n' "$database" "$object" "$(date -u +%FT%TZ)"
-# Keep the isolated DB for the API probe; operator drops only this exact generated name afterwards.
+# CHECKDB passes for an empty or wrong database too. Require the migration history of every module that has
+# migrations (Reporting has none), so a backup of the wrong database cannot pass the drill.
+sql_run >/dev/null <<SQL
+USE [$database];
+GO
+DECLARE @schemas TABLE (Name sysname PRIMARY KEY);
+INSERT @schemas VALUES (N'audit'), (N'billing'), (N'catalog'), (N'fulfillment'), (N'identity'),
+    (N'inventory'), (N'sales'), (N'salesday'), (N'seating');
+DECLARE @missing nvarchar(max) = (SELECT STRING_AGG(Name, N', ') FROM @schemas
+    WHERE OBJECT_ID(QUOTENAME(Name) + N'.[__EFMigrationsHistory]', N'U') IS NULL);
+IF @missing IS NOT NULL
+BEGIN
+    DECLARE @missingMessage nvarchar(2048) = CONCAT(N'Restored database has no migration history for: ', @missing);
+    THROW 51000, @missingMessage, 1;
+END;
+DECLARE @probe nvarchar(max) = (SELECT STRING_AGG(CAST(CONCAT(N'SELECT N''', Name, N''' AS SchemaName FROM ',
+    QUOTENAME(Name), N'.[__EFMigrationsHistory] HAVING COUNT(*) = 0') AS nvarchar(max)), N' UNION ALL ') FROM @schemas);
+DECLARE @empty TABLE (SchemaName sysname);
+INSERT @empty EXEC (@probe);
+DECLARE @emptyList nvarchar(max) = (SELECT STRING_AGG(SchemaName, N', ') FROM @empty);
+IF @emptyList IS NOT NULL
+BEGIN
+    DECLARE @emptyMessage nvarchar(2048) = CONCAT(N'Restored database has an empty migration history for: ', @emptyList);
+    THROW 51000, @emptyMessage, 1;
+END;
+GO
+SQL
+printf '{"status":"DATABASE_RESTORED","database":"%s","object":"%s","utc":"%s","schemaCheck":"PASS","apiProbe":"PENDING"}\n' "$database" "$object" "$(date -u +%FT%TZ)"
+# Keep the isolated DB for the API probe; afterwards run restore-drill-cleanup.sh with this exact database name.
