@@ -48,8 +48,13 @@ export default function LoginPage() {
         }
     }
     return (
-        <main className="grid min-h-dvh place-items-center px-5 py-10">
-            <div className="w-full max-w-sm space-y-7">
+        <main className="login-page">
+            <section className="login-brand" aria-label="Restaurant OS">
+                <UtensilsCrossed aria-hidden="true" size={42} />
+                <h2>Restaurant OS</h2>
+                <p>Quản lý vận hành nhà hàng</p>
+            </section>
+            <div className="login-form w-full space-y-7">
                 <header className="space-y-3 text-center">
                     <p className="flex items-center justify-center gap-2 font-semibold">
                         <UtensilsCrossed

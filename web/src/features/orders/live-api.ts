@@ -64,5 +64,6 @@ export async function salesRequest<T>(
                       "Không thể xử lý yêu cầu. Hãy tải lại để kiểm tra trạng thái.")),
         );
     }
-    return response.json();
+    const text = await response.text();
+    return (text ? JSON.parse(text) : null) as T;
 }

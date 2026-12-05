@@ -3,6 +3,8 @@ import type { components } from "@/lib/api/generated";
 type Schema = components["schemas"];
 type DayContract = Schema["BusinessDayResponse"];
 
+export const SALES_DAY_CHANGED = "restaurant:salesday-changed";
+
 export type BusinessDay = Omit<DayContract, "openingCash" | "status"> & {
     openingCash: number;
     status: "DANG_BAN" | "CHO_CHOT" | "DA_CHOT";
@@ -94,6 +96,7 @@ export const errorMessages: Record<string, string> = {
     "salesday.day.already_closed": "Ngày bán đã được chốt.",
     "salesday.day.not_found": "Không tìm thấy ngày bán.",
     "salesday.snapshot.not_found": "Chưa có snapshot chốt ngày.",
+    "salesday.open.busy": "Đang có yêu cầu mở ngày bán khác. Hãy thử lại.",
     "salesday.close.busy": "Ngày bán đang được xử lý. Hãy thử lại.",
 };
 

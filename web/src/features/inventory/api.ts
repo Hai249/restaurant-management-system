@@ -12,9 +12,10 @@ async function send<T>(
 ): Promise<T> {
     const response = await request(path, { ...init, cache: "no-store" });
     if (!response.ok) {
-        const problem = await response.json().catch(() => ({}));
         throw new Error(
-            problem.code ?? problem.title ?? "inventory.unavailable",
+            response.status === 403
+                ? "Bạn chưa có quyền xem nội dung kho này."
+                : "Chưa tải được dữ liệu kho. Vui lòng thử lại.",
         );
     }
     return response.json();

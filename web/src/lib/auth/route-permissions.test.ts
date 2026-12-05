@@ -29,6 +29,14 @@ describe("route permissions", () => {
             "/kitchen",
         );
         expect(homeForPermissions(granted())).toBe("/profile");
+        expect(
+            homeForPermissions(
+                granted("identity.accounts.manage", "identity.roles.manage"),
+            ),
+        ).toBe("/staff");
+        expect(canAccess("/reports", granted("identity.accounts.manage"))).toBe(
+            false,
+        );
     });
     it("accepts only known same-origin return routes permitted by the account", () => {
         const staff = granted("sales.orders.manage");

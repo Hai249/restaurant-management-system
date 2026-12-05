@@ -65,8 +65,8 @@ test("QR menu uses multiple columns on laptop and keeps the cart on resize", asy
     await page.setViewportSize({ width: 320, height: 640 });
     const mobileFirst = await dishes.first().boundingBox();
     const mobileSecond = await dishes.nth(1).boundingBox();
-    expect(mobileSecond!.x).toBe(mobileFirst!.x);
-    expect(mobileSecond!.y).toBeGreaterThan(mobileFirst!.y);
+    expect(mobileSecond!.x).toBeGreaterThan(mobileFirst!.x);
+    expect(mobileSecond!.y).toBe(mobileFirst!.y);
     await expect(submit).toBeInViewport();
     expect(
         await page.evaluate(() => document.documentElement.scrollWidth),

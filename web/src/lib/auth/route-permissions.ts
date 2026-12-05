@@ -61,6 +61,7 @@ export function homeForPermissions(can: Can): string {
     if (canAccess("/kitchen", can)) return "/kitchen";
     if (canAccess("/menu", can)) return "/menu";
     if (canAccess("/inventory", can)) return "/inventory";
+    if (canAccess("/staff", can)) return "/staff";
     return "/profile";
 }
 

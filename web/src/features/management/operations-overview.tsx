@@ -1,7 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight, CalendarDays, RefreshCw } from "lucide-react";
+import {
+    ArrowRight,
+    CalendarDays,
+    RefreshCw,
+    UtensilsCrossed,
+    BarChart2,
+    Users,
+    Package,
+    ReceiptText,
+} from "lucide-react";
 import { usePermissions } from "@/components/permission-provider";
 import { Button } from "@/components/ui/button";
 import { canAccess, homeForPermissions } from "@/lib/auth/route-permissions";
@@ -14,6 +23,7 @@ import {
 } from "@/features/sales-day/api";
 import { blockerDestination } from "@/features/sales-day/blocker-destination";
 import { ReadState, useRead } from "./api";
+import type { LiveOrder } from "@/features/orders/live-api";
 
 export function OperationsOverview() {
     const { can } = usePermissions();
@@ -21,6 +31,7 @@ export function OperationsOverview() {
         <ManagerOverview />
     ) : (
         <div className="space-y-5">
+            <p className="workspace-kicker">VẬN HÀNH HÔM NAY</p>
             <h1 className="text-2xl font-semibold">Không gian làm việc</h1>
             <Link
                 className="inline-flex min-h-11 items-center gap-2 text-primary underline"
@@ -65,7 +76,7 @@ function ManagerOverview() {
     const { can } = usePermissions();
     const day = useRead<BusinessDay | null>("/api/salesday/current");
     return (
-        <div className="space-y-6">
+        <div className="overview-workspace redesign-page">
             <header className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                     <h1 className="text-2xl font-semibold">
@@ -85,12 +96,24 @@ function ManagerOverview() {
             </header>
             <ReadState {...day} />
             {day.data === null && (
-                <p className="border-y py-6 text-sm">
-                    Chưa có ngày bán đang mở.{" "}
-                    <Link className="text-primary underline" href="/sales-day">
-                        Mở ngày bán
-                    </Link>
-                </p>
+                <div className="day-empty">
+                    <CalendarDays aria-hidden="true" size={32} />
+                    <h2 className="text-xl font-semibold">
+                        Sẵn sàng cho ngày bán mới
+                    </h2>
+                    <p className="text-muted-foreground">
+                        Mở ngày bán để bắt đầu nhận đơn và theo dõi vận hành.
+                    </p>
+                    <p className="text-sm">
+                        Chưa có ngày bán đang mở.{" "}
+                        <Link
+                            className="text-primary underline"
+                            href="/sales-day"
+                        >
+                            Mở ngày bán
+                        </Link>
+                    </p>
+                </div>
             )}
             {day.data && (
                 <>
@@ -111,22 +134,36 @@ function ManagerOverview() {
                     />
                 </>
             )}
-            <section className="border-t pt-4">
+            {can("sales.orders.manage") && <OpenOrdersSummary />}
+            <section className="quick-actions">
                 <h2 className="text-sm font-semibold">Truy cập nhanh</h2>
-                <div className="mt-3 flex flex-wrap gap-5">
+                <div className="quick-action-grid">
                     {[
-                        { href: "/menu", label: "Thực đơn" },
-                        { href: "/reports", label: "Báo cáo kinh doanh" },
-                        { href: "/staff", label: "Tài khoản nhân viên" },
-                        { href: "/inventory", label: "Kho" },
+                        {
+                            href: "/menu",
+                            label: "Thực đơn",
+                            icon: UtensilsCrossed,
+                        },
+                        {
+                            href: "/reports",
+                            label: "Báo cáo kinh doanh",
+                            icon: BarChart2,
+                        },
+                        {
+                            href: "/staff",
+                            label: "Tài khoản nhân viên",
+                            icon: Users,
+                        },
+                        { href: "/inventory", label: "Kho", icon: Package },
                     ]
                         .filter(({ href }) => canAccess(href, can))
-                        .map(({ href, label }) => (
+                        .map(({ href, label, icon: Icon }) => (
                             <Link
                                 key={href}
                                 href={href}
-                                className="inline-flex min-h-11 items-center gap-2 text-sm text-primary"
+                                className="quick-action"
                             >
+                                <Icon size={23} aria-hidden="true" />
                                 {label}
                                 <ArrowRight aria-hidden="true" size={14} />
                             </Link>
@@ -206,7 +243,7 @@ function DayWork({ day }: { day: BusinessDay }) {
                                         canAccess(destination.href, can) && (
                                             <Link
                                                 href={destination.href}
-                                                className="inline-flex min-h-11 items-center gap-2 text-sm text-primary"
+                                                className="blocker-link"
                                             >
                                                 {destination.label}
                                                 <ArrowRight
@@ -226,6 +263,80 @@ function DayWork({ day }: { day: BusinessDay }) {
                     )}
                 </>
             )}
+        </section>
+    );
+}
+
+function OpenOrdersSummary() {
+    const orders = useRead<{ items: LiveOrder[]; total: number }>(
+        "/api/sales/orders/?page=0&pageSize=5",
+    );
+    return (
+        <section className="workspace-panel">
+            <div className="panel-heading">
+                <h2>Đơn đang phục vụ</h2>
+                <Link href="/orders">
+                    Xem tất cả <ArrowRight size={15} />
+                </Link>
+            </div>
+            <ReadState {...orders} />
+            {orders.data &&
+                (orders.data.items.length ? (
+                    <div className="table-scroll">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Mã đơn</th>
+                                    <th>Bàn / khách hàng</th>
+                                    <th>Loại đơn</th>
+                                    <th>Đợt món</th>
+                                    <th></th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {orders.data.items.map((order) => (
+                                    <tr key={order.id}>
+                                        <td>
+                                            <strong>{order.code}</strong>
+                                        </td>
+                                        <td>
+                                            {order.tableLabel ??
+                                                order.customerName ??
+                                                "Mang về"}
+                                        </td>
+                                        <td>
+                                            {order.type === "MANG_DI"
+                                                ? "Mang về"
+                                                : "Tại bàn"}
+                                        </td>
+                                        <td>{order.batches.length}</td>
+                                        <td>
+                                            <Link
+                                                href={
+                                                    "/orders?orderId=" +
+                                                    order.id
+                                                }
+                                            >
+                                                Xem đơn <ArrowRight size={14} />
+                                            </Link>
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                ) : (
+                    <div className="empty-workspace">
+                        <ReceiptText size={32} />
+                        <h3>Chưa có đơn đang phục vụ</h3>
+                        <p>
+                            Đơn mới sẽ xuất hiện tại đây khi bắt đầu nhận món.
+                        </p>
+                        <Link href="/orders">
+                            Tạo đơn hàng <ArrowRight size={15} />
+                        </Link>
+                    </div>
+                ))}
         </section>
     );
 }

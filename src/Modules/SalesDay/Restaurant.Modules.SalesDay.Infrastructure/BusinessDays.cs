@@ -1,3 +1,4 @@
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Restaurant.Modules.SalesDay.Application;
@@ -20,7 +21,15 @@ public sealed class BusinessDays(SalesDayDbContext db, IOpeningInventory? invent
             return new(null, "salesday.input.invalid");
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         // Global gate: dates must not allow competing openings to bypass the lock.
-        await db.Database.ExecuteSqlRawAsync("DECLARE @r int; EXEC @r = sys.sp_getapplock @Resource=N'restaurant:salesday:open', @LockMode='Exclusive', @LockOwner='Transaction', @LockTimeout=10000; IF @r < 0 THROW 51000, 'Sales day lock timeout', 1;", ct);
+        try
+        {
+            await db.Database.ExecuteSqlRawAsync("DECLARE @r int; EXEC @r = sys.sp_getapplock @Resource=N'restaurant:salesday:open', @LockMode='Exclusive', @LockOwner='Transaction', @LockTimeout=10000; IF @r < 0 THROW 51000, 'Sales day lock timeout', 1;", ct);
+        }
+        catch (SqlException error) when (error.Number == 51000)
+        {
+            ct.ThrowIfCancellationRequested();
+            return new(null, "salesday.open.busy");
+        }
         var old = await db.Days.AsNoTracking().SingleOrDefaultAsync(x => x.RequestKey == key, ct);
         if (old is not null)
             return old.BusinessDate == request.BusinessDate && old.OpeningCash == request.OpeningCash && old.OpenedBy == actor
