@@ -64,6 +64,8 @@ Tổng quan `/` hiển thị KPI cho quản lý, tự cập nhật mỗi 30 giâ
 
 Sinh lại hợp đồng bằng `dotnet run --file scripts/Export-ReportingOpenApi.cs` từ gốc repo, sau đó chạy `npm run gen:api` trong `web`. Exporter chỉ cập nhật endpoint/schema KPI.
 
+Kiểm chứng bản bổ sung: Docker .NET SDK 10.0.300 + SQL Server 2022 đạt 526/526 test tích hợp và 5/5 test kiến trúc, không bỏ qua; Vitest đạt 82/82. TypeScript và build production đạt; lint không có lỗi, còn 3 warning có sẵn ở file ngoài phạm vi. Playwright CLI với fixture xác nhận sửa, ngừng dùng/khôi phục nguyên liệu, giữ form khi bị chặn còn tồn, sửa nhà cung cấp, quy đổi 6 chữ số lẻ, khóa hệ số chuẩn 1 và hiển thị KPI tại 390px/1440px. Kiểm thử trình duyệt dùng fixture không thay thế nghiệm thu UI nối backend thật. Không thêm migration.
+
 ## Bằng chứng kiểm thử
 
 Ngày 24/11/2026, bản phát triển dựa trên `develop@7756dd2` đã chạy các ca sau với SQL Server trong Docker.
