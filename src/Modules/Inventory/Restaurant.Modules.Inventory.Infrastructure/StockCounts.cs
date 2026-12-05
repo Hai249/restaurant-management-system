@@ -59,7 +59,11 @@ public sealed class StockCounts(InventoryDbContext db, IInventoryDayGate days) :
             draft is null or < 0 or >= 100000000000000000000m || decimal.Round(draft.Value, 8) != draft))
             return new(null, "inventory.input.invalid");
         await using var tx = await db.Database.BeginTransactionAsync(ct);
-        if (!await days.RequireOpenAsync(tx.GetDbTransaction(), day, ct)) return new(null, "salesday.day.not_open");
+        try
+        {
+            if (!await days.RequireOpenAsync(tx.GetDbTransaction(), day, ct)) return new(null, "salesday.day.not_open");
+        }
+        catch (TimeoutException) { return new(null, "inventory.write.conflict"); }
         db.ChangeTracker.Clear();
         var locked = db.Set<KiemKeTon>().FromSqlInterpolated(
             $"SELECT * FROM inventory.KiemKeTon WITH (UPDLOCK,HOLDLOCK) WHERE NgayBanId={day} AND NguyenLieuId={ingredient}");
