@@ -85,7 +85,15 @@ body {
     min-width: 32rem;
 }
 
+[data-billing-print] {
+    display: none;
+}
+
 @media print {
+    body > [data-billing-print] {
+        display: block;
+    }
+
     body:has(> [data-billing-print]) > :not([data-billing-print]) {
         display: none !important;
     }
@@ -93,6 +101,37 @@ body {
     body:has(> [data-billing-print]) {
         background: white;
         color: black;
+    }
+
+    body:has([data-demo-receipt]):not(:has(> [data-billing-print]))
+        *:not(:has([data-demo-receipt])):not([data-demo-receipt]):not(
+            [data-demo-receipt] *
+        ) {
+        display: none !important;
+    }
+
+    body:has([data-demo-receipt]):not(:has(> [data-billing-print]))
+        *:has([data-demo-receipt]) {
+        display: block !important;
+        min-height: 0 !important;
+        height: auto !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        border: 0 !important;
+    }
+
+    [data-demo-receipt] {
+        page: demo-receipt;
+        width: 72mm;
+        max-width: 72mm;
+        border: 0;
+        padding: 0;
+        color: black;
+    }
+
+    @page demo-receipt {
+        size: 80mm 200mm;
+        margin: 4mm;
     }
 }
 
