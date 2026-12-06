@@ -1002,7 +1002,7 @@ test("staff counts never request the manager-only ingredient catalog", async ({
                     ingredientId: 1,
                     name: "Gạo",
                     openingQuantity: 0,
-                    draft: 0,
+                    draft: null,
                     approved: null,
                     version: "AQ==",
                 },
@@ -1025,6 +1025,77 @@ test("staff counts never request the manager-only ingredient catalog", async ({
         .click();
     await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
     expect(catalogReads).toBe(0);
+});
+
+test("stock count rows show their own draft and approval states", async ({
+    page,
+}) => {
+    await mockIdentity(page, {
+        roles: ["Manager"],
+        permissions: ["inventory.counts.enter", "inventory.counts.approve"],
+    });
+    await readFixtures(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+    const rice = {
+        ingredientId: 1,
+        name: "Gạo",
+        openingQuantity: 3,
+        draft: null as number | null,
+        approved: null as number | null,
+        version: "AQ==",
+    };
+    const tea = {
+        ingredientId: 2,
+        name: "Trà",
+        openingQuantity: 4,
+        draft: null,
+        approved: null,
+        version: "AQ==",
+    };
+    await page.route("**/api/inventory/days/day/counts", (route) =>
+        route.fulfill({ json: [rice, tea] }),
+    );
+    await page.route("**/api/inventory/days/day/counts/1", (route) => {
+        expect(route.request().postDataJSON()).toEqual({
+            quantity: 0,
+            version: "AQ==",
+        });
+        rice.draft = 0;
+        rice.version = "Ag==";
+        return route.fulfill({ json: { id: 1 } });
+    });
+    await page.route("**/api/inventory/days/day/counts/1/approve", (route) => {
+        expect(route.request().postDataJSON()).toEqual({ version: "Ag==" });
+        rice.approved = rice.draft;
+        rice.version = "Aw==";
+        return route.fulfill({ json: { id: 1 } });
+    });
+    await page.goto("/inventory");
+    const row = page.getByRole("group", { name: "Gạo" });
+    const other = page.getByRole("group", { name: "Trà" });
+    const amount = row.getByRole("spinbutton");
+    const save = row.getByRole("button", { name: "Lưu nháp" });
+    const approve = row.getByRole("button", { name: "Duyệt", exact: true });
+    await expect(row.getByRole("status")).toHaveText("Chưa kiểm kê");
+    await expect(approve).toBeDisabled();
+    await amount.fill("");
+    await expect(save).toBeDisabled();
+    await amount.fill("0");
+    await expect(row.getByRole("status")).toHaveText("Chưa lưu thay đổi");
+    await save.click();
+    await expect(row.getByRole("status")).toHaveText("Đã lưu nháp · Chờ duyệt");
+    await expect(row.getByText(/Số nháp 0/)).toBeVisible();
+    await approve.click();
+    await expect(row.getByRole("status")).toHaveText("Đã duyệt");
+    await expect(approve).toBeDisabled();
+    await expect(save).toBeDisabled();
+    await expect(other.getByRole("status")).toHaveText("Chưa kiểm kê");
+    await page.reload();
+    await expect(row.getByRole("status")).toHaveText("Đã duyệt");
+    await expect(row.getByText(/Số đã duyệt 0/)).toBeVisible();
+    expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(390);
 });
 
 test("order drafts stay with their order and retain every line after a failed send", async ({
