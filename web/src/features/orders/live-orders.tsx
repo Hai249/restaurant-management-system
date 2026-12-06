@@ -402,6 +402,15 @@ function OrdersWorkspace() {
                                     >
                                         Xem đơn hàng
                                     </Link>
+                                    {(can("billing.payments.collect") ||
+                                        can("billing.waivers.approve")) && (
+                                        <Link
+                                            className="underline"
+                                            href={`/orders/invoice?orderId=${order.id}`}
+                                        >
+                                            Xem hóa đơn
+                                        </Link>
+                                    )}
                                     {can("fulfillment.incidents.report") && (
                                         <Link
                                             className="underline"
@@ -642,6 +651,13 @@ function OrdersWorkspace() {
                                 )}
                             </div>
                         </>
+                    ) : tab === "pay" &&
+                      selected !== null &&
+                      can("billing.payments.collect") ? (
+                        <BillingLive
+                            orderId={selected}
+                            businessDayId={day.data?.id}
+                        />
                     ) : (
                         <p className="rounded-xl border bg-white p-6">
                             {lookup.isFetching
