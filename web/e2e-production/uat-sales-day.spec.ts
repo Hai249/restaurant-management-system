@@ -383,12 +383,38 @@ test("manager creates stock catalog entries, edits and posts one draft, and canc
     await page.getByLabel("Mã đơn vị").fill("KG");
     await page.getByLabel("Tên đơn vị").fill("Kilôgam UAT");
     await page.getByRole("button", { name: "Tạo đơn vị" }).click();
+    await expect(
+        page
+            .getByRole("status")
+            .filter({ hasText: "Đã tạo đơn vị tính thành công." }),
+    ).toBeVisible();
+    await expect(page.getByLabel("Mã đơn vị")).toHaveValue("");
     await page.getByLabel("Tên nhà cung cấp").fill("Nguồn hàng UAT");
     await page.getByRole("button", { name: "Tạo nhà cung cấp" }).click();
+    await expect(
+        page
+            .getByRole("status")
+            .filter({ hasText: "Đã tạo nhà cung cấp thành công." }),
+    ).toBeVisible();
     await page.getByLabel("Mã nguyên liệu").fill("RICE");
     await page.getByLabel("Tên nguyên liệu").fill("Gạo UAT");
     await page.getByLabel("Đơn vị chuẩn").selectOption("1");
     await page.getByRole("button", { name: "Tạo nguyên liệu" }).click();
+    await expect(
+        page
+            .getByRole("status")
+            .filter({ hasText: "Đã tạo nguyên liệu thành công." }),
+    ).toBeVisible();
+    for (const name of ["Đơn vị tính", "Nhà cung cấp", "Nguyên liệu"]) {
+        await expect(
+            page.getByRole("group", { name, exact: true }).getByRole("alert"),
+        ).toHaveCount(0);
+    }
+    await expect(page.getByLabel("Đơn vị chuẩn")).toHaveValue("");
+    await page.getByRole("button", { name: "Tạo nguyên liệu" }).click();
+    await expect(
+        page.getByRole("alert").filter({ hasText: "Vui lòng chọn một mục." }),
+    ).toBeVisible();
     await expect(
         page.getByRole("rowheader", { name: "RICE Gạo UAT" }),
     ).toBeVisible();
