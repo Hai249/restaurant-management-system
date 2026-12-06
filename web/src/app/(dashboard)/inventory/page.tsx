@@ -12,10 +12,8 @@ import { createInventoryApi, type StockCount } from "@/features/inventory/api";
 import { useAuth } from "@/components/auth/auth-provider";
 import { usePermissions } from "@/components/permission-provider";
 import { StockAdjustment } from "@/features/inventory/stock-adjustment";
-import {
-    InventoryCatalogForms,
-    inventoryModes,
-} from "@/features/inventory/inventory-catalog-forms";
+import { InventoryCatalogForms } from "@/features/inventory/inventory-catalog-forms";
+import { InventoryCatalogManager } from "@/features/inventory/catalog-manager";
 import { InventoryPurchases } from "@/features/inventory/inventory-purchases";
 import { displayDate } from "@/lib/vietnam-date";
 
@@ -49,6 +47,8 @@ function InventoryWorkspace() {
         !currentDay.isError && currentDay.data?.status === "DANG_BAN";
     const api = createInventoryApi();
     const client = useQueryClient();
+    const refreshInventory = () =>
+        client.invalidateQueries({ queryKey: ["inventory"] });
     const [tab, setTab] = useState<
         "catalog" | "purchases" | "counts" | "adjust"
     >(
@@ -158,7 +158,7 @@ function InventoryWorkspace() {
                         variant={tab === "catalog" ? "default" : "ghost"}
                         onClick={() => setTab("catalog")}
                     >
-                        Nguyên liệu
+                        Danh mục kho
                     </Button>
                 )}
                 {canPurchase && (
@@ -220,47 +220,28 @@ function InventoryWorkspace() {
                     {error}
                 </p>
             )}
-            {tab === "catalog" && canCatalog && catalog.data && (
-                <InventoryCatalogForms
-                    catalog={catalog.data}
-                    dayId={dayOpen ? day : null}
-                    refresh={catalog.refetch}
-                />
+            {tab === "catalog" && canCatalog && catalog.isPending && (
+                <p role="status">Đang tải danh mục kho…</p>
             )}
-            {tab === "catalog" && canCatalog && (
-                <div className="overflow-x-auto rounded border bg-white">
-                    <table className="w-full text-sm">
-                        <thead>
-                            <tr className="border-b bg-muted/40 text-left">
-                                <th className="p-3">Mã</th>
-                                <th className="p-3">Nguyên liệu</th>
-                                <th className="p-3">Đơn vị</th>
-                                <th className="p-3">Chế độ</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {(catalog.data?.ingredients ?? []).map((item) => (
-                                <tr key={String(item.id)} className="border-b">
-                                    <td className="p-3 font-mono">{item.ma}</td>
-                                    <td className="p-3 font-medium">
-                                        {item.ten}
-                                    </td>
-                                    <td className="p-3">
-                                        {catalog.data?.units.find(
-                                            (unit) =>
-                                                unit.id === item.donViChuanId,
-                                        )?.ten ?? "Chưa rõ"}
-                                    </td>
-                                    <td className="p-3">
-                                        {inventoryModes[item.cheDo ?? ""] ??
-                                            item.cheDo}
-                                    </td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                </div>
-            )}
+            {tab === "catalog" &&
+                canCatalog &&
+                catalog.data &&
+                !catalog.isError && (
+                    <>
+                        <InventoryCatalogForms
+                            catalog={catalog.data}
+                            dayId={dayOpen ? day : null}
+                            refresh={refreshInventory}
+                        />
+                        <InventoryCatalogManager
+                            catalog={catalog.data}
+                            dayId={dayOpen ? day : null}
+                            canManage={canCatalog}
+                            allowCreate={false}
+                            onSaved={refreshInventory}
+                        />
+                    </>
+                )}
             {tab === "counts" && (
                 <div className="space-y-3">
                     {currentDay.isError && (

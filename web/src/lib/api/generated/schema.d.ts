@@ -3207,6 +3207,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/reporting/current": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Manager with reporting.read only. Returns null when no business day is active. Live provisional totals; successful receipts/refunds are attributed to their execution day. No-store. May return reporting.current.busy (503). */
+        get: operations["CurrentDayKpis"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -4436,6 +4453,30 @@ export interface components {
             served: number | string;
             /** Format: int32 */
             cancelled: number | string;
+        };
+        CurrentDayKpis: {
+            /** Format: uuid */
+            dayId: string;
+            /** Format: date */
+            businessDate: string;
+            status: string;
+            /** Format: date-time */
+            updatedAt: string;
+            /** Format: double */
+            charges: number | string;
+            /** Format: double */
+            adjustments: number | string;
+            /** Format: double */
+            waivers: number | string;
+            /** Format: double */
+            netRevenue: number | string;
+            /** Format: double */
+            receipts: number | string;
+            /** Format: double */
+            refunds: number | string;
+            /** Format: double */
+            netCollected: number | string;
+            methods: components["schemas"]["CashMovement"][];
         };
     };
     responses: never;
@@ -8564,6 +8605,49 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    CurrentDayKpis: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CurrentDayKpis"] | null;
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Service Unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

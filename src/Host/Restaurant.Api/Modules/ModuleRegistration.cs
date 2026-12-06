@@ -89,6 +89,7 @@ public static class ModuleRegistration
         services.AddScoped<Restaurant.Shared.Contracts.IBusinessAudit, BusinessAudit>();
         services.AddReportingModule();
         services.AddScoped<Restaurant.Modules.Reporting.Application.IBusinessReports, BusinessReports>();
+        services.AddScoped<Restaurant.Modules.Reporting.Application.ICurrentDayKpis, CurrentDayKpisReader>();
         services.AddHostedService<OutboxDispatcherService>();
         services.AddHealthChecks().AddCheck<SqlServerHealthCheck>("sqlserver", tags: ["ready"]);
         return services;

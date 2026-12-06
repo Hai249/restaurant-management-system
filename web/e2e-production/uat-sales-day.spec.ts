@@ -389,7 +389,9 @@ test("manager creates stock catalog entries, edits and posts one draft, and canc
     await page.getByLabel("Tên nguyên liệu").fill("Gạo UAT");
     await page.getByLabel("Đơn vị chuẩn").selectOption("1");
     await page.getByRole("button", { name: "Tạo nguyên liệu" }).click();
-    await expect(page.getByRole("cell", { name: "Gạo UAT" })).toBeVisible();
+    await expect(
+        page.getByRole("rowheader", { name: "RICE Gạo UAT" }),
+    ).toBeVisible();
     await page.getByRole("button", { name: "Phiếu nhập", exact: true }).click();
     async function makeDraft(source: string) {
         await page.getByRole("button", { name: "Lập phiếu nhập" }).click();
