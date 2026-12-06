@@ -38,8 +38,9 @@ public sealed class IdentityAuthenticationTests(ApiFactory factory) : IClassFixt
         Assert.Contains("[identity].[LoginSession]", sql);
         Assert.Contains("[identity].[RefreshToken]", sql);
         Assert.Contains("[IsActive] bit NOT NULL", sql);
+        Assert.Contains("[DeletedAt] datetime2 NULL", sql);
         Assert.Contains("[SecurityStamp]", sql);
-        Assert.Equal(3, db.Database.GetMigrations().Count());
+        Assert.Equal(4, db.Database.GetMigrations().Count());
     }
 
     [Fact]
