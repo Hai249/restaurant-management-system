@@ -63,6 +63,8 @@ public static class ModuleRegistration
         services.AddScoped<Restaurant.Modules.Billing.Application.IBillingAudit, BillingAudit>();
         services.AddScoped<SepayPayments>();
         services.AddScoped<Restaurant.Modules.Billing.Application.ICloseOrder, OrderClosing>();
+        services.AddScoped<Restaurant.Modules.Billing.Application.IInvoiceDisplayDirectory, InvoiceDisplayDirectory>();
+        services.AddScoped<Restaurant.Modules.Billing.Application.IVoidUnpaidInvoice, OrderInvoiceVoiding>();
         services.AddInventoryModule();
         services.AddScoped<Restaurant.Modules.Inventory.Application.IInventoryAudit, InventoryAudit>();
         services.AddScoped<Restaurant.Modules.Inventory.Application.IInventoryDayGate, BusinessDayDirectory>();

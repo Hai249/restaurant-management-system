@@ -16,6 +16,7 @@ import {
     type SepayQr,
 } from "./api";
 import { RequestAttempts } from "./request-attempts";
+import { InvoiceContent } from "./invoice-content";
 import { SepayQrPanel, type SepayQrStatus } from "./sepay-qr-panel";
 
 const SEPAY_PREFIX = "SePay-";
@@ -162,7 +163,7 @@ function BillingWorkspace({
         );
     const bill = invoice.data;
     const due = Number(bill.due);
-    const available = Number(bill.available);
+    const available = bill.closed ? 0 : Number(bill.available);
     const qrStatus: SepayQrStatus = qr
         ? bill.payments.find(
               (payment) => payment.bankReference === SEPAY_PREFIX + qr.code,
@@ -183,29 +184,12 @@ function BillingWorkspace({
             aria-label="Hóa đơn và thu tiền"
         >
             <h2 className="text-xl font-semibold">Hóa đơn và thu tiền</h2>
-            <div className="grid gap-3 border-y py-4 sm:grid-cols-3">
-                <p>
-                    Tổng nghĩa vụ
-                    <strong className="block">
-                        {money(Number(bill.obligation))} VND
-                    </strong>
-                </p>
-                <p>
-                    Đã thu
-                    <strong className="block">
-                        {money(Number(bill.netCollected))} VND
-                    </strong>
-                </p>
-                <p>
-                    Còn phải thu
-                    <strong
-                        className="block text-xl text-primary"
-                        data-testid="invoice-due"
-                    >
-                        {money(due)} VND
-                    </strong>
-                </p>
-            </div>
+            <InvoiceContent invoice={bill} lines={false} />
+            <Button asChild variant="outline">
+                <Link href={`/orders/invoice?orderId=${orderId}`}>
+                    Xem hóa đơn
+                </Link>
+            </Button>
             {error && (
                 <p role="alert" className="rounded bg-red-50 p-3">
                     {error}
@@ -216,12 +200,13 @@ function BillingWorkspace({
                     {notice}
                 </p>
             )}
-            {due <= 0 && (
+            {due <= 0 && !bill.voided && (
                 <p
                     role="status"
                     className="border-l-4 border-emerald-600 bg-emerald-50 p-3 font-semibold"
                 >
-                    {Number(bill.netCollected) >= Number(bill.obligation)
+                    {Number(bill.obligation) > 0 &&
+                    Number(bill.netCollected) >= Number(bill.obligation)
                         ? "Đã thu đủ"
                         : "Không còn nghĩa vụ phải thu"}
                 </p>
@@ -235,7 +220,10 @@ function BillingWorkspace({
                     VND
                 </p>
             )}
-            {due <= 0 && Number(bill.reserved) === 0 && children}
+            {due <= 0 &&
+                Number(bill.reserved) === 0 &&
+                !bill.voided &&
+                children}
             {can("billing.payments.collect") && available > 0 && (
                 <form
                     className="grid gap-3 sm:grid-cols-2"

@@ -120,6 +120,29 @@ public sealed class SalesBillingAcceptanceSqlServerTests
             Assert.Equal(batch.Portions.Single().Id, ticket.ChiTietDonId);
             Assert.Equal(1, ticket.Lan);
             Assert.Equal(1, await fulfillment.Database.SqlQueryRaw<int>("SELECT COUNT(*) AS Value FROM fulfillment.Inbox").SingleAsync());
+            var voidKey = Guid.NewGuid();
+            async Task<HttpResponseMessage> VoidUnpaid()
+            {
+                using var request = new HttpRequestMessage(HttpMethod.Post, $"/api/billing/orders/{order.Id}/invoice/void")
+                {
+                    Content = JsonContent.Create(new CloseOrderRequest(day.Id))
+                };
+                request.Headers.Add("Idempotency-Key", voidKey.ToString());
+                return await client.SendAsync(request);
+            }
+            Assert.Equal(HttpStatusCode.OK, (await VoidUnpaid()).StatusCode);
+            var replay = await VoidUnpaid();
+            Assert.True((await replay.Content.ReadFromJsonAsync<MoneyResult>())!.Replayed);
+            var voided = await client.GetFromJsonAsync<InvoiceView>($"/api/billing/orders/{order.Id}/invoice");
+            Assert.True(voided!.Voided);
+            Assert.Equal("DA_HUY", voided.PaymentStatus);
+            Assert.Equal(0, voided.Due);
+            Assert.Single(voided.Adjustments);
+            Assert.Equal("demo.staff", voided.Display!.CreatedByName);
+            Assert.Equal("DA_HUY", (await fulfillment.Tickets.AsNoTracking().SingleAsync()).TrangThai);
+            var cancelled = await client.GetFromJsonAsync<OrderDetailView>($"/api/sales/orders/{order.Id}");
+            Assert.Equal("HUY", cancelled!.Order.Status);
+            Assert.Equal("DA_HUY", Assert.Single(Assert.Single(cancelled.Batches).Portions).Status);
         }
         finally
         {

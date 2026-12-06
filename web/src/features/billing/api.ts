@@ -77,6 +77,36 @@ export function createBillingApi(request: typeof authFetch = authFetch) {
                 "/api/billing/orders/" + id(orderId) + "/invoice",
             );
         },
+        discount(
+            invoiceId: number | string,
+            body: Schema["SetInvoiceDiscount"],
+            key: string,
+        ) {
+            return json<Schema["MoneyResult"]>(
+                request,
+                "/api/billing/invoices/" + id(invoiceId) + "/discount",
+                {
+                    method: "PUT",
+                    headers: commandHeaders(key),
+                    body: JSON.stringify(body),
+                },
+            );
+        },
+        voidInvoice(
+            orderId: number | string,
+            businessDayId: string,
+            key: string,
+        ) {
+            return json<Schema["MoneyResult"]>(
+                request,
+                "/api/billing/orders/" + id(orderId) + "/invoice/void",
+                {
+                    method: "POST",
+                    headers: commandHeaders(key),
+                    body: JSON.stringify({ businessDayId }),
+                },
+            );
+        },
         sepay(
             invoiceId: number | string,
             businessDayId: string,
