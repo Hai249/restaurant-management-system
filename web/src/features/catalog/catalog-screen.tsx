@@ -100,7 +100,7 @@ export function CatalogScreen() {
             </header>
             <nav className={styles.tabs} aria-label="Danh mục thực đơn">
                 {(manage
-                    ? ["Món ăn", "Nhóm món", "Tùy chọn & topping"]
+                    ? ["Món ăn", "Nhóm món", "Tùy chọn và món thêm"]
                     : ["Món ăn"]
                 ).map((t) => (
                     <button
@@ -228,7 +228,7 @@ export function CatalogScreen() {
                                         </div>
                                     ))}
                                     <div className={styles.toolbar}>
-                                        <h3>Tùy chọn & topping của món</h3>
+                                        <h3>Tùy chọn và món thêm</h3>
                                         {edit(
                                             {
                                                 kind: "assignment",
@@ -302,10 +302,10 @@ export function CatalogScreen() {
                             )}
                         </>
                     )}
-                    {tab === "Tùy chọn & topping" && (
+                    {tab === "Tùy chọn và món thêm" && (
                         <>
                             <div className={styles.toolbar}>
-                                <h2>Nhóm tùy chọn & topping</h2>
+                                <h2>Nhóm tùy chọn và món thêm</h2>
                                 {edit(
                                     { kind: "optionGroup" },
                                     "Thêm nhóm tùy chọn",
@@ -317,7 +317,7 @@ export function CatalogScreen() {
                                         <h3>{g.name}</h3>
                                         <p>
                                             {g.type === "TOPPING"
-                                                ? "Topping"
+                                                ? "Món thêm"
                                                 : "Tùy chọn"}{" "}
                                             · {g.options.length} lựa chọn
                                         </p>
