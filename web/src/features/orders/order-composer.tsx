@@ -6,7 +6,7 @@ import { Plus, Send, Trash2, UtensilsCrossed } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { QuantityStepper, money } from "@/components/ops/controls";
 import { createRequestKey } from "@/lib/request-key";
-import { MenuPhoto } from "@/features/catalog/menu-photo";
+import { MenuPhoto, menuPhotoSource } from "@/features/catalog/menu-photo";
 import { type CatalogMenu, formatPrice } from "@/features/catalog/api";
 import {
     type Availability,
@@ -114,6 +114,10 @@ export function OrderComposer({
                                 .includes(search.toLocaleLowerCase("vi")),
                         )
                         .map((value) => {
+                            const photo = menuPhotoSource(
+                                value.id,
+                                value.imageObjectKey,
+                            );
                             const sold =
                                 !availability ||
                                 unavailableItem(availability, menu!, value);
@@ -129,11 +133,9 @@ export function OrderComposer({
                                     className="flex min-w-0 gap-3 rounded-md border bg-card p-3 text-left disabled:opacity-50 aria-pressed:border-primary"
                                     onClick={() => choose(value.id)}
                                 >
-                                    {value.imageObjectKey && (
+                                    {photo && (
                                         <div className="w-24 shrink-0">
-                                            <MenuPhoto
-                                                objectKey={value.imageObjectKey}
-                                            />
+                                            <MenuPhoto src={photo} />
                                         </div>
                                     )}
                                     <span className="min-w-0 break-words">

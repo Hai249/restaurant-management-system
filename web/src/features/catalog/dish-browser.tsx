@@ -6,7 +6,7 @@ import {
     AvailabilityEditor,
     useAvailabilityEditor,
 } from "./availability-editor";
-import { MenuPhoto, PhotoUpload } from "./menu-photo";
+import { MenuPhoto, menuPhotoSource, PhotoUpload } from "./menu-photo";
 import s from "./catalog.module.css";
 
 export function DishBrowser({
@@ -130,6 +130,10 @@ export function DishBrowser({
                 {day === null && <p>Chưa mở ngày bán.</p>}
                 <div className={s.grid}>
                     {items.map((item) => {
+                        const photo = menuPhotoSource(
+                            item.id,
+                            item.imageObjectKey,
+                        );
                         const group = groups.get(item.groupId);
                         const active = item.active && group?.active;
                         const sold =
@@ -158,10 +162,8 @@ export function DishBrowser({
                                 data-muted={!active || unavailable}
                             >
                                 <div className={s.dishPhoto}>
-                                    {item.imageObjectKey ? (
-                                        <MenuPhoto
-                                            objectKey={item.imageObjectKey}
-                                        />
+                                    {photo ? (
+                                        <MenuPhoto src={photo} />
                                     ) : (
                                         <Utensils
                                             size={30}
