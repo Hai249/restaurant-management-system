@@ -731,6 +731,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/billing/invoices/{id}/discount": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["BillingSetInvoiceDiscount"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/billing/orders/{orderId}/invoice/void": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["BillingVoidUnpaidInvoice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/billing/invoices/{id}/waivers": {
         parameters: {
             query?: never;
@@ -3625,6 +3657,28 @@ export interface components {
             tendered: null | number | string;
             bankReference: null | string;
         };
+        SetInvoiceDiscount: {
+            /** Format: uuid */
+            businessDayId: string;
+            mode: string;
+            /** Format: double */
+            value: number | string;
+            version: string;
+            /** Format: double */
+            base: number | string;
+        };
+        InvoiceDiscountView: {
+            mode: string;
+            /** Format: double */
+            value: number | string;
+            /** Format: double */
+            amount: number | string;
+        };
+        InvoiceDisplay: {
+            tableLabel: null | string;
+            createdByName: null | string;
+            collectedByName: null | string;
+        };
         InvoiceView: {
             /** Format: int64 */
             id: number | string;
@@ -3647,8 +3701,19 @@ export interface components {
             payments: components["schemas"]["BillPayment"][];
             waivers: components["schemas"]["BillWaiver"][];
             documents: components["schemas"]["BillDocument"][];
-            paymentStatus?: null | string;
             adjustments?: components["schemas"]["BillAdjustment"][];
+            /** Format: date-time */
+            createdAt?: string;
+            /** Format: uuid */
+            createdBy?: null | string;
+            display?: null | components["schemas"]["InvoiceDisplay"];
+            discount?: null | components["schemas"]["InvoiceDiscountView"];
+            /** Format: double */
+            discountBase?: number | string;
+            version?: string;
+            closed?: boolean;
+            voided?: boolean;
+            paymentStatus?: null | string;
         };
         MoneyResult: {
             /** Format: int64 */
@@ -3683,6 +3748,7 @@ export interface components {
             waivers: components["schemas"]["BillWaiver"][];
             payment: null | components["schemas"]["BillPayment"];
             refund?: null | components["schemas"]["RefundView"];
+            discount?: null | components["schemas"]["InvoiceDiscountView"];
         };
         PublicChoice: {
             /** Format: uuid */
@@ -6950,6 +7016,116 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    BillingSetInvoiceDiscount: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetInvoiceDiscount"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MoneyResult"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    BillingVoidUnpaidInvoice: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                orderId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CloseOrderRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MoneyResult"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
             };
             /** @description Not Found */
             404: {

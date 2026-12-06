@@ -134,6 +134,7 @@ public sealed partial class BillingLedger(BillingDbContext db, IBillingDayGate d
             if (replay is not null) return replay;
             var invoice = await BillingStore.LockInvoiceAsync(db, invoiceId, ct);
             if (invoice is null) return new(null, "billing.invoice.not_found");
+            if (invoice.HuyLuc is not null) return new(null, "billing.invoice.voided");
             if (!allowClosed && invoice.DongLuc is not null) return new(null, "billing.invoice.closed");
             var result = await change(invoice, await BillingStore.ReadAsync(db, invoice, ct));
             if (result.Error is not null) return result;
