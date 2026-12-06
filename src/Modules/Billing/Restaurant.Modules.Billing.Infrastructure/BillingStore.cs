@@ -49,17 +49,19 @@ internal static class BillingStore
             .Select(x => new BillWaiver(x.Id, x.SoTien, x.LyDo, x.NgayBanId, x.NguoiDuyetId, x.TaoLuc)).ToListAsync(ct);
         var documents = await db.Set<ChungTu>().Where(x => x.HoaDonId == id).OrderBy(x => x.Id)
             .Select(x => new BillDocument(x.Id, x.SoChungTu, x.Loai, x.TaoLuc)).ToListAsync(ct);
-        var adjustments = await db.Set<DieuChinhNghiaVu>().Where(x => x.HoaDonId == id).SumAsync(x => x.SoTien, ct);
+        var adjustments = await db.Set<DieuChinhNghiaVu>().Where(x => x.HoaDonId == id).OrderBy(x => x.Id)
+            .Select(x => new BillAdjustment(x.Id, x.SoTien, x.LyDo, x.NgayBanId, x.NguoiDuyetId, x.TaoLuc)).ToListAsync(ct);
         var refunds = await (from refund in db.Set<HoanTien>()
                              join payment in invoicePayments on refund.ThanhToanId equals payment.Id
                              where refund.TrangThai == "THANH_CONG"
                              select refund.SoTien).SumAsync(ct);
-        var obligation = Math.Max(0, lines.Sum(x => x.Amount) + adjustments - waivers.Sum(x => x.Amount));
+        var obligation = Math.Max(0, lines.Sum(x => x.Amount) + adjustments.Sum(x => x.Amount) - waivers.Sum(x => x.Amount));
         var net = payments.Where(x => x.Status == "THANH_CONG").Sum(x => x.Amount) - refunds;
         var due = Math.Max(0, obligation - net);
         var reserved = payments.Where(x => x.Status == "CHO_XAC_NHAN").Sum(x => x.Amount);
         return new(id, invoice.DonHangId, invoice.MaHoaDon, invoice.NgayBanLapId, obligation, net, due,
-            reserved, Math.Max(0, due - reserved), lines, payments, waivers, documents);
+            reserved, Math.Max(0, due - reserved), lines, payments, waivers, documents)
+        { Adjustments = adjustments };
     }
 
     internal static async Task AddDocumentAsync(BillingDbContext db, HoaDon invoice, ThanhToan? payment,

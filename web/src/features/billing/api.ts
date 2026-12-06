@@ -68,6 +68,40 @@ export function createBillingApi(request: typeof authFetch = authFetch) {
                 "/api/billing/orders/" + id(orderId) + "/invoice",
             );
         },
+        momo(
+            invoiceId: number | string,
+            businessDayId: string,
+            amount: number,
+            key: string,
+        ) {
+            return json<{ payUrl: string }>(
+                request,
+                "/api/billing/invoices/" + id(invoiceId) + "/momo",
+                {
+                    method: "POST",
+                    headers: commandHeaders(key),
+                    body: JSON.stringify({ businessDayId, amount }),
+                },
+            );
+        },
+        resumeMomo(orderId: string) {
+            return json<{ payUrl: string }>(
+                request,
+                "/api/billing/momo/" + encodeURIComponent(orderId) + "/resume",
+                { method: "POST" },
+            );
+        },
+        async reconcileMomo(orderId: string) {
+            const res = await request(
+                "/api/billing/momo/" + encodeURIComponent(orderId) + "/query",
+                { method: "POST" },
+            );
+            if (!res.ok) throw Error();
+            if (res.status === 204)
+                return "Đã đối chiếu. Kiểm tra trạng thái khoản thu và danh sách giao dịch cần tra soát.";
+            const result = await res.json();
+            return String(result.status);
+        },
         collect(
             invoiceId: number | string,
             input: BillingPaymentInput,

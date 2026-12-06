@@ -54,7 +54,16 @@ public static class ModuleRegistration
         services.AddScoped<Restaurant.Modules.Fulfillment.Application.IIncidentTickets, IncidentTicketReader>();
         services.AddScoped<Restaurant.Shared.Contracts.IIntegrationEventHandler, TicketChangedHandler>();
         services.AddScoped<Restaurant.Shared.Contracts.IIntegrationEventHandler, AvailabilityChangedHandler>();
+        // Published for future consumers; no module keeps state that depends on them today (see docs/outbox-inbox.md).
+        // sales.portion.edited only changes the note of a Pending portion, which has no ticket yet.
+        // salesday.day.closed is a fact about a day that can only close once its orders are settled.
+        services.AddSingleton<Restaurant.Shared.Contracts.IIntegrationEventHandler>(new AcknowledgedEventHandler("sales.portion.edited"));
+        services.AddSingleton<Restaurant.Shared.Contracts.IIntegrationEventHandler>(new AcknowledgedEventHandler("salesday.day.closed"));
         services.AddBillingModule();
+        services.AddScoped<Restaurant.Modules.Billing.Application.IBillingAudit, BillingAudit>();
+        services.AddHttpClient("MoMo", client => client.Timeout = TimeSpan.FromSeconds(15))
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+        services.AddScoped<MomoPayments>();
         services.AddScoped<Restaurant.Modules.Billing.Application.ICloseOrder, OrderClosing>();
         services.AddInventoryModule();
         services.AddScoped<Restaurant.Modules.Inventory.Application.IInventoryAudit, InventoryAudit>();
@@ -81,6 +90,7 @@ public static class ModuleRegistration
         services.AddScoped<Restaurant.Shared.Contracts.IBusinessAudit, BusinessAudit>();
         services.AddReportingModule();
         services.AddScoped<Restaurant.Modules.Reporting.Application.IBusinessReports, BusinessReports>();
+        services.AddScoped<Restaurant.Modules.Reporting.Application.ICurrentDayKpis, CurrentDayKpisReader>();
         services.AddHostedService<OutboxDispatcherService>();
         services.AddHealthChecks().AddCheck<SqlServerHealthCheck>("sqlserver", tags: ["ready"]);
         return services;
@@ -96,6 +106,8 @@ public static class ModuleRegistration
         endpoints.MapFulfillmentEndpoints();
         endpoints.MapHub<OperationsHub>("/hubs/operations", options => options.CloseOnAuthenticationExpiration = true);
         endpoints.MapBillingEndpoints();
+        MomoPayments.Map(endpoints);
+        endpoints.MapBillingLookup();
         endpoints.MapInventoryEndpoints();
         endpoints.MapSalesDayEndpoints();
         endpoints.MapAuditEndpoints();

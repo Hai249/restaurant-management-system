@@ -1123,6 +1123,77 @@ test("cash, tender and waiver fields accept amounts beyond four digits", async (
     await expect(page.getByTestId("invoice-due")).toHaveText("0 VND");
 });
 
+test("MoMo QR can be reopened and disappears when the invoice receives payment", async ({
+    page,
+}) => {
+    await mockIdentity(page, {
+        permissions: ["sales.orders.manage", "billing.payments.collect"],
+    });
+    await readFixtures(page);
+    let order = "";
+    let paid = false;
+    const payUrl = "https://test.momo.vn/checkout";
+    await page.route("**/api/billing/orders/1/invoice", (route) =>
+        route.fulfill({
+            json: {
+                id: 9,
+                orderId: 1,
+                obligation: 50000,
+                netCollected: paid ? 50000 : 0,
+                due: paid ? 0 : 50000,
+                reserved: order && !paid ? 50000 : 0,
+                available: order ? 0 : 50000,
+                payments: order
+                    ? [
+                          {
+                              id: 1,
+                              method: "CHUYEN_KHOAN",
+                              amount: 50000,
+                              bankReference: "MoMo-" + order,
+                              status: paid ? "THANH_CONG" : "CHO_XAC_NHAN",
+                          },
+                      ]
+                    : [],
+            },
+        }),
+    );
+    await page.route("**/api/billing/invoices/9/momo", async (route) => {
+        expect(route.request().postDataJSON()).toEqual({
+            businessDayId: "day",
+            amount: 50000,
+        });
+        order = (await route
+            .request()
+            .headerValue("Idempotency-Key"))!.replaceAll("-", "");
+        return route.fulfill({
+            status: 502,
+            json: { code: "billing.momo.create_unconfirmed" },
+        });
+    });
+    await page.route("**/api/billing/momo/*/resume", (route) => {
+        expect(new URL(route.request().url()).pathname).toContain(
+            "/" + order + "/resume",
+        );
+        return route.fulfill({ json: { payUrl } });
+    });
+    await page.goto("/orders?orderId=1&tab=pay");
+    await page
+        .getByRole("button", { name: "Tạo QR MoMo · 50.000 VND" })
+        .click();
+    await page.reload();
+    await page.getByRole("button", { name: "Hiện QR MoMo" }).click();
+    const qr = page.getByRole("img", { name: "QR MoMo thanh toán 50.000 VND" });
+    await expect(qr).toBeVisible();
+    await expect(
+        page.getByRole("link", { name: "Mở trang thanh toán MoMo" }),
+    ).toHaveAttribute("href", payUrl);
+    paid = true;
+    await expect(page.getByTestId("invoice-due")).toHaveText("0 VND", {
+        timeout: 10000,
+    });
+    await expect(qr).toHaveCount(0);
+});
+
 test("staff counts never request the manager-only ingredient catalog", async ({
     page,
 }) => {
@@ -1140,7 +1211,7 @@ test("staff counts never request the manager-only ingredient catalog", async ({
                     ingredientId: 1,
                     name: "Gạo",
                     openingQuantity: 0,
-                    draft: 0,
+                    draft: null,
                     approved: null,
                     version: "AQ==",
                 },
@@ -1163,6 +1234,77 @@ test("staff counts never request the manager-only ingredient catalog", async ({
         .click();
     await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
     expect(catalogReads).toBe(0);
+});
+
+test("stock count rows show their own draft and approval states", async ({
+    page,
+}) => {
+    await mockIdentity(page, {
+        roles: ["Manager"],
+        permissions: ["inventory.counts.enter", "inventory.counts.approve"],
+    });
+    await readFixtures(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+    const rice = {
+        ingredientId: 1,
+        name: "Gạo",
+        openingQuantity: 3,
+        draft: null as number | null,
+        approved: null as number | null,
+        version: "AQ==",
+    };
+    const tea = {
+        ingredientId: 2,
+        name: "Trà",
+        openingQuantity: 4,
+        draft: null,
+        approved: null,
+        version: "AQ==",
+    };
+    await page.route("**/api/inventory/days/day/counts", (route) =>
+        route.fulfill({ json: [rice, tea] }),
+    );
+    await page.route("**/api/inventory/days/day/counts/1", (route) => {
+        expect(route.request().postDataJSON()).toEqual({
+            quantity: 0,
+            version: "AQ==",
+        });
+        rice.draft = 0;
+        rice.version = "Ag==";
+        return route.fulfill({ json: { id: 1 } });
+    });
+    await page.route("**/api/inventory/days/day/counts/1/approve", (route) => {
+        expect(route.request().postDataJSON()).toEqual({ version: "Ag==" });
+        rice.approved = rice.draft;
+        rice.version = "Aw==";
+        return route.fulfill({ json: { id: 1 } });
+    });
+    await page.goto("/inventory");
+    const row = page.getByRole("group", { name: "Gạo" });
+    const other = page.getByRole("group", { name: "Trà" });
+    const amount = row.getByRole("spinbutton");
+    const save = row.getByRole("button", { name: "Lưu nháp" });
+    const approve = row.getByRole("button", { name: "Duyệt", exact: true });
+    await expect(row.getByRole("status")).toHaveText("Chưa kiểm kê");
+    await expect(approve).toBeDisabled();
+    await amount.fill("");
+    await expect(save).toBeDisabled();
+    await amount.fill("0");
+    await expect(row.getByRole("status")).toHaveText("Chưa lưu thay đổi");
+    await save.click();
+    await expect(row.getByRole("status")).toHaveText("Đã lưu nháp · Chờ duyệt");
+    await expect(row.getByText(/Số nháp 0/)).toBeVisible();
+    await approve.click();
+    await expect(row.getByRole("status")).toHaveText("Đã duyệt");
+    await expect(approve).toBeDisabled();
+    await expect(save).toBeDisabled();
+    await expect(other.getByRole("status")).toHaveText("Chưa kiểm kê");
+    await page.reload();
+    await expect(row.getByRole("status")).toHaveText("Đã duyệt");
+    await expect(row.getByText(/Số đã duyệt 0/)).toBeVisible();
+    expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(390);
 });
 
 test("order drafts stay with their order and retain every line after a failed send", async ({

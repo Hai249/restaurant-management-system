@@ -25,6 +25,21 @@ test("manager navigates to reports, filters closed dates and separates revenue a
                 cost: 700000,
                 grossProfit: 2100000,
                 drawerPurchases: 200000,
+                items: [{ name: "Trà đào", portions: 3, charges: 90000 }],
+                stock: [
+                    {
+                        dayId: "1",
+                        ingredientId: 7,
+                        ingredientName: "Trà khô",
+                        unitId: 1,
+                        unitName: "Kilôgam",
+                        openingQuantity: 4,
+                        closingQuantity: 1.8,
+                        closingValue: 90000,
+                        usage: 2.2,
+                        cost: 110000,
+                    },
+                ],
                 days: [
                     {
                         dayId: "1",
@@ -64,7 +79,17 @@ test("manager navigates to reports, filters closed dates and separates revenue a
     await expect(
         page.getByRole("rowheader", { name: "21/11/2026" }),
     ).toBeVisible();
-    for (const width of [1366, 360]) {
+    const sales = page.getByRole("region", { name: "Bảng món đã bán" });
+    await expect(
+        sales.getByRole("row", { name: /Trà đào.*3.*90\.000/ }),
+    ).toBeVisible();
+    const stock = page.getByRole("region", { name: "Bảng tồn kho đã chốt" });
+    await expect(
+        stock.getByRole("row", {
+            name: /Trà khô.*21\/11\/2026.*Kilôgam.*1,8.*90\.000/,
+        }),
+    ).toBeVisible();
+    for (const width of [1366, 390, 320]) {
         await page.setViewportSize({ width, height: 820 });
         expect(
             await page.evaluate(() => document.documentElement.scrollWidth),

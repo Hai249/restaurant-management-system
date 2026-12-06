@@ -26,6 +26,16 @@ services:
       Jwt__Issuer: ${JWT_ISSUER:-restaurant-api}
       Jwt__Audience: ${JWT_AUDIENCE:-restaurant-web}
       Jwt__SigningKey: ${JWT_SIGNING_KEY:?Set JWT signing key}
+      # Dispatcher outbox: bắt buộc bật để xác nhận đợt món tạo phiếu bếp/bar và đẩy realtime.
+      Outbox__Enabled: ${OUTBOX_ENABLED:-true}
+      Momo__PartnerCode: ${Momo__PartnerCode:-}
+      Momo__AccessKey: ${Momo__AccessKey:-}
+      Momo__SecretKey: ${Momo__SecretKey:-}
+      Momo__ServiceActorId: ${Momo__ServiceActorId:-}
+      Momo__RedirectUrl: ${Momo__RedirectUrl:-}
+      Momo__IpnUrl: ${Momo__IpnUrl:-}
+      Momo__Production: ${Momo__Production:-false}
+      Outbox__PollSeconds: ${OUTBOX_POLL_SECONDS:-1}
       MenuImages__AccountId: ${MenuImages__AccountId:-}
       MenuImages__Bucket: ${MenuImages__Bucket:-}
       MenuImages__PublicBaseUrl: ${MenuImages__PublicBaseUrl:-}

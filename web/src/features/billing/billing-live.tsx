@@ -6,6 +6,7 @@ import {
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
+import QRCode from "qrcode";
 import { Button } from "@/components/ui/button";
 import { usePermissions } from "@/components/permission-provider";
 import { MoneyInput, money } from "@/components/ops/controls";
@@ -61,6 +62,30 @@ function BillingWorkspace({
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState("");
     const [notice, setNotice] = useState("");
+    const [qr, setQr] = useState<{
+        order: string;
+        image: string;
+        payUrl: string;
+    } | null>(null);
+    const [openingQr, setOpeningQr] = useState<string | null>(null);
+    async function showQr(order: string, payUrl: string) {
+        setQr({ order, payUrl, image: await QRCode.toDataURL(payUrl) });
+    }
+    async function resumeQr(order: string) {
+        setOpeningQr(order);
+        setError("");
+        try {
+            const { payUrl } = await api.resumeMomo(order);
+            await showQr(order, payUrl);
+        } catch {
+            setError(
+                "Chưa mở được QR MoMo. Hãy thử lại trên khoản thu này hoặc tra soát nếu khách đã trả.",
+            );
+        } finally {
+            setOpeningQr(null);
+            await invoice.refetch();
+        }
+    }
     async function write(
         operation: string,
         payload: unknown,
@@ -86,6 +111,10 @@ function BillingWorkspace({
                 "billing.idempotency.conflict":
                     "Yêu cầu đã được dùng cho nội dung khác. Kiểm tra lại trạng thái.",
                 "salesday.day.not_open": "Ngày bán không còn mở.",
+                "billing.momo.unconfigured":
+                    "Cửa hàng chưa cấu hình thanh toán MoMo.",
+                "billing.momo.create_unconfirmed":
+                    "MoMo chưa trả về mã QR. Hãy mở lại QR từ khoản thu đang chờ.",
             };
             setError(
                 cause instanceof BillingApiError
@@ -93,6 +122,7 @@ function BillingWorkspace({
                           "Không thể ghi nhận. Hãy kiểm tra trạng thái và thử lại cùng nội dung nếu chưa rõ kết quả.")
                     : "Mất kết nối. Kiểm tra hóa đơn trước khi thử lại; yêu cầu đang giữ mã chống trùng.",
             );
+            if (operation === "momo") await invoice.refetch();
         } finally {
             setBusy(false);
         }
@@ -319,6 +349,45 @@ function BillingWorkspace({
                 </form>
             )}
             <section aria-label="Lịch sử thanh toán">
+                {can("billing.payments.collect") &&
+                    businessDayId &&
+                    available >= 1000 && (
+                        <Button
+                            variant="outline"
+                            disabled={busy}
+                            onClick={() => {
+                                const charge = amount ?? available;
+                                if (
+                                    charge < 1000 ||
+                                    charge > available ||
+                                    charge > 50000000
+                                ) {
+                                    setError(
+                                        "Số tiền MoMo phải từ 1.000 đến 50.000.000 đồng và nằm trong số còn được thu.",
+                                    );
+                                    return;
+                                }
+                                void write(
+                                    "momo",
+                                    [bill.id, businessDayId, charge],
+                                    async (key) => {
+                                        const { payUrl } = await api.momo(
+                                            bill.id,
+                                            businessDayId,
+                                            charge,
+                                            key,
+                                        );
+                                        await showQr(
+                                            key.replaceAll("-", ""),
+                                            payUrl,
+                                        );
+                                    },
+                                );
+                            }}
+                        >
+                            Tạo QR MoMo · {money(amount ?? available)} VND
+                        </Button>
+                    )}
                 <h3 className="font-semibold">Lịch sử thanh toán</h3>
                 {bill.payments.length === 0 && <p>Chưa có khoản thu.</p>}
                 {bill.payments.map((payment) => (
@@ -339,10 +408,88 @@ function BillingWorkspace({
                                   : "Đã hủy"}
                         </span>
                         {payment.status === "CHO_XAC_NHAN" &&
+                            payment.bankReference?.startsWith("MoMo-") && (
+                                <div>
+                                    {qr?.order ===
+                                    payment.bankReference.slice(5) ? (
+                                        <div className="grid justify-items-start gap-2">
+                                            <img
+                                                width={220}
+                                                height={220}
+                                                src={qr.image}
+                                                alt={
+                                                    "QR MoMo thanh toán " +
+                                                    money(
+                                                        Number(payment.amount),
+                                                    ) +
+                                                    " VND"
+                                                }
+                                            />
+                                            <a
+                                                className="inline-flex min-h-11 items-center underline"
+                                                href={qr.payUrl}
+                                                target="_blank"
+                                                rel="noreferrer"
+                                            >
+                                                Mở trang thanh toán MoMo
+                                            </a>
+                                        </div>
+                                    ) : (
+                                        <Button
+                                            variant="outline"
+                                            disabled={
+                                                busy || openingQr !== null
+                                            }
+                                            onClick={() =>
+                                                void resumeQr(
+                                                    payment.bankReference!.slice(
+                                                        5,
+                                                    ),
+                                                )
+                                            }
+                                        >
+                                            {openingQr ===
+                                            payment.bankReference.slice(5)
+                                                ? "Đang mở QR MoMo…"
+                                                : "Hiện QR MoMo"}
+                                        </Button>
+                                    )}
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        disabled={busy}
+                                        onClick={async () => {
+                                            setBusy(true);
+                                            try {
+                                                setNotice(
+                                                    await api.reconcileMomo(
+                                                        payment.bankReference!.slice(
+                                                            5,
+                                                        ),
+                                                    ),
+                                                );
+                                                await invoice.refetch();
+                                            } catch {
+                                                setError(
+                                                    "Không tra cứu được trạng thái từ MoMo. Vui lòng thử lại.",
+                                                );
+                                            } finally {
+                                                setBusy(false);
+                                            }
+                                        }}
+                                    >
+                                        Tra soát MoMo
+                                    </Button>
+                                </div>
+                            )}
+                        {payment.status === "CHO_XAC_NHAN" &&
                             can("billing.payments.collect") &&
                             businessDayId && (
                                 <div className="flex gap-2">
-                                    {[true, false].map((confirm) => (
+                                    {(payment.bankReference?.startsWith("MoMo-")
+                                        ? [false]
+                                        : [true, false]
+                                    ).map((confirm) => (
                                         <Button
                                             key={String(confirm)}
                                             variant="outline"

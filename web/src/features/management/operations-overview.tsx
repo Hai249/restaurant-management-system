@@ -23,6 +23,7 @@ import {
 } from "@/features/sales-day/api";
 import { blockerDestination } from "@/features/sales-day/blocker-destination";
 import { ReadState, useRead } from "./api";
+import { CurrentDayKpis } from "@/features/reporting/current-day-kpis";
 import type { LiveOrder } from "@/features/orders/live-api";
 
 export function OperationsOverview() {
@@ -33,6 +34,7 @@ export function OperationsOverview() {
         <div className="space-y-5">
             <p className="workspace-kicker">VẬN HÀNH HÔM NAY</p>
             <h1 className="text-2xl font-semibold">Không gian làm việc</h1>
+            <CurrentDayKpis />
             <Link
                 className="inline-flex min-h-11 items-center gap-2 text-primary underline"
                 href={homeForPermissions(can)}
@@ -94,6 +96,7 @@ function ManagerOverview() {
                     Ngày bán
                 </Link>
             </header>
+            <CurrentDayKpis />
             <ReadState {...day} />
             {day.data === null && (
                 <div className="day-empty">

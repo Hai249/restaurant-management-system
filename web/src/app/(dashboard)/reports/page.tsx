@@ -8,6 +8,7 @@ import { BarChart2 } from "lucide-react";
 import type { components } from "@/lib/api/generated";
 import { ReadState, useRead } from "@/features/management/api";
 import s from "@/features/management/management.module.css";
+import { ReportDetails } from "@/features/management/report-details";
 type Report = components["schemas"]["BusinessReport"];
 const money = (n: number | string) => Number(n).toLocaleString("vi-VN") + " đ";
 export default function Reports() {
@@ -172,6 +173,7 @@ export default function Reports() {
                                 </table>
                             </div>
                         </section>
+                        <ReportDetails report={r} />
                     </>
                 ))}
         </div>

@@ -217,7 +217,11 @@ export function Receipt({
                 <Printer size={16} />
                 In chứng từ
             </Button>
-            <article className={styles.receipt} aria-label="Chứng từ">
+            <article
+                className={styles.receipt}
+                aria-label="Chứng từ"
+                data-demo-receipt
+            >
                 <h3>PHIẾU THU</h3>
                 <p>{number}</p>
                 <hr />

@@ -30,7 +30,7 @@ Trước khi cài, review commit và chạy `ShellCheck`/test ở CI. Chép **c�
 
 Từ compose thực tế đang chạy, chuẩn bị snapshot `/etc/restaurant/staging/compose.yml`, `runtime.env` mode 0600 và `images.yml` đang pin API/web bằng digest. Giữ đúng volume SQL hiện có, subnet, proxy IP và certificate mounts; **không dùng compose mẫu để tạo database rỗng thay database đang chạy**. Thêm logging override sau khi render cấu hình và review. Không restart SQL khi chỉ cập nhật ứng dụng.
 
-Tạo `/etc/restaurant/operations.env` mode 0600 từ `infra/operations.env.example`, bổ sung phần `infra/deploy.env.example`. Các giá trị mẫu phải được thay bằng cấu hình thật. Tài khoản `deploy` hiện chỉ có NOPASSWD cho helper cũ; cần operator cài helper mới và sudoers bằng `visudo`. Sudo rule chỉ cho `/usr/local/sbin/restaurant-deploy`; helper tự từ chối mọi argument ngoài một SHA 40 ký tự. Không cấp shell hoặc docker group cho khóa CI.
+Tạo `/etc/restaurant/operations.env` mode 0600 từ `infra/operations.env.example` (VPS production dùng `infra/operations.production.env.example`), bổ sung phần `infra/deploy.env.example`. Các giá trị mẫu phải được thay bằng cấu hình thật. Tài khoản `deploy` hiện chỉ có NOPASSWD cho helper cũ; cần operator cài helper mới và sudoers bằng `visudo`. Sudo rule chỉ cho `/usr/local/sbin/restaurant-deploy`; helper tự từ chối mọi argument ngoài một SHA 40 ký tự. Không cấp shell hoặc docker group cho khóa CI.
 
 Dòng authorized_keys của khóa CI phải có:
 
@@ -62,7 +62,7 @@ Cần hai bucket riêng: ảnh public (CORS chỉ origin frontend được duy�
 
 Cài hai unit `restaurant-backup.*` vào `/etc/systemd/system`, `systemctl daemon-reload`, `systemctl enable --now restaurant-backup.timer`. Giờ lịch: 03:15 Asia/Ho_Chi_Minh, jitter tối đa 15 phút; log qua journal. Chạy thủ công một lần rồi kiểm object/checksum và URL public backup bị từ chối. Chưa có bucket/token nên chưa nghiệm thu phần này.
 
-`restore-drill.sh <object.bak.age>` tải lại từ R2, kiểm digest, giải mã, VERIFYONLY, tạo **database mới** `RestaurantRestore_<timestamp>_<pid>`, khôi phục tất cả logical data/log files và CHECKDB. Không có WITH REPLACE. Giữ database để operator chạy API image đúng phiên bản với connection string tới database mới, readiness và smoke nghiệp vụ; kết quả script là `DATABASE_RESTORED`, `apiProbe=PENDING`, không phải toàn bộ drill PASS. Sau probe, operator xóa đúng tên database drill đã ghi trong log. Làm hai lần độc lập và lưu ngày/object/SHA/API revision/probe/cleanup vào báo cáo.
+`restore-drill.sh <object.bak.age>` tải lại từ R2, kiểm digest, giải mã, VERIFYONLY, tạo **database mới** `RestaurantRestore_<timestamp>_<pid>`, khôi phục tất cả logical data/log files và CHECKDB. Không có WITH REPLACE. Sau CHECKDB, script kiểm bảng `__EFMigrationsHistory` của 9 module có migration (audit, billing, catalog, fulfillment, identity, inventory, sales, salesday, seating) phải tồn tại và có dòng, để bản sao lưu của database rỗng hoặc nhầm database không thể đạt. Giữ database để operator chạy API image đúng phiên bản với connection string tới database mới, readiness và smoke nghiệp vụ; kết quả script là `DATABASE_RESTORED`, `schemaCheck=PASS`, `apiProbe=PENDING`, không phải toàn bộ drill PASS. Sau probe, chạy `restore-drill-cleanup.sh <tên database drill>` với đúng tên ghi trong log; script chỉ nhận tên dạng `RestaurantRestore_<yyyyMMddTHHmmss>_<pid>`, từ chối mọi tên khác và không bao giờ xóa database ứng dụng. Thêm module có migration thì thêm schema vào danh sách trong `restore-drill.sh` (test `test_restore_scripts.py` báo lệch). Làm hai lần độc lập và lưu ngày/object/SHA/API revision/probe/cleanup vào báo cáo.
 
 ## Giám sát, realtime, bảo mật và hiệu năng
 
@@ -86,6 +86,6 @@ ZAP: cung cấp `ZAP_IMAGE` dạng `ghcr.io/zaproxy/zaproxy@sha256:...` đã ki�
 
 ## Production, phát hành và bàn giao
 
-`infra/compose.production.yml` là mẫu tách project/SQL volume/network/secret, mặc định bind loopback 8443 để chưa mở cho người dùng. Domain/certificate là `quanlynh.id.vn`. Chưa chọn chung hay riêng VPS, chưa có secret/license SQL/cert production. Operator render config, kiểm không dùng chung secret/volume với staging, migrate đúng bundle, bootstrap admin riêng rồi smoke. Chưa deploy production.
+`infra/compose.production.yml` là mẫu tách project/SQL volume/network/secret, mặc định bind loopback 8443 để chưa mở cho người dùng. Service `api` bật sẵn `Outbox__Enabled=true`; không tắt, vì khi đó đợt món đã xác nhận không tạo phiếu bếp/bar và không có realtime. Domain/certificate là `quanlynh.id.vn`. Chưa chọn chung hay riêng VPS, chưa có secret/license SQL/cert production. Operator render config, kiểm không dùng chung secret/volume với staging, migrate đúng bundle, bootstrap admin riêng rồi smoke. Chưa deploy production.
 
 Sau khi 17 tiêu chí, 14 UAT vòng 2, hai restore/API probe, security/performance/device checks đạt và không còn S1/S2: Hiếu review/merge PR develop → main bằng merge commit, gắn v1.0.0, Hải deploy cùng image đã nghiệm thu, smoke và diễn tập rollback. Không tự ghi UAT/tập huấn Done hay gắn tag khi điều kiện chưa đạt. Gói bàn giao gồm runbook này, UAT 1/2, matrix, hướng dẫn từng vai trò của chủ module và backlog có chủ/mức độ.
