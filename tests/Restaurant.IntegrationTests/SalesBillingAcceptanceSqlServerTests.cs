@@ -79,6 +79,7 @@ public sealed class SalesBillingAcceptanceSqlServerTests
             Assert.Equal(20000, invoice.Due);
             using var client = factory.CreateClient();
             Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/sales/orders/")).StatusCode);
+            Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync($"/api/sales/orders/{order.Id}")).StatusCode);
             using var login = await client.PostAsJsonAsync("/api/identity/login", new { userName = "demo.staff", password = configuration["DemoSeed:Password"] });
             Assert.Equal(HttpStatusCode.OK, login.StatusCode);
             using var loginJson = JsonDocument.Parse(await login.Content.ReadAsStringAsync());
@@ -88,6 +89,20 @@ public sealed class SalesBillingAcceptanceSqlServerTests
             Assert.Equal(order.Id, Assert.Single(listed.Items).Id);
             Assert.Equal("DA_XAC_NHAN", Assert.Single(listed.Items[0].Batches).Status);
             Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync("/api/sales/orders/?page=-1")).StatusCode);
+            var detail = await client.GetFromJsonAsync<OrderDetailView>($"/api/sales/orders/{order.Id}");
+            Assert.Equal("MO", detail!.Order.Status);
+            var line = Assert.Single(Assert.Single(detail.Batches).Portions);
+            Assert.Equal(batch.Portions.Single().Id, line.Id);
+            Assert.Equal(20000, line.UnitPrice);
+            Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/api/sales/orders/{long.MaxValue}")).StatusCode);
+
+            var emptyOrder = await orders.CreateOrderAsync(new("MANG_DI", null, day.Id, "Closed order", staff), default);
+            var closed = await salesDb.Orders.SingleAsync(o => o.Id == emptyOrder.Value!.Id);
+            Assert.True(closed.Close(DateTime.UtcNow).Succeeded);
+            await salesDb.SaveChangesAsync();
+            var closedDetail = await client.GetFromJsonAsync<OrderDetailView>($"/api/sales/orders/{closed.Id}");
+            Assert.Equal("DONG", closedDetail!.Order.Status);
+            Assert.Empty(closedDetail.Batches);
             var persisted = Assert.Single(await p.GetRequiredService<SalesDbContext>().Set<OutboxEntry>().AsNoTracking()
                 .Where(e => e.Type == "sales.batch_confirmed").ToArrayAsync());
             var message = new StoredIntegrationEvent(persisted.Id, persisted.AggregateId, persisted.AggregateVersion,

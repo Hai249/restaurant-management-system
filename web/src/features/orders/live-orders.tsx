@@ -396,6 +396,12 @@ function OrdersWorkspace() {
                                     className="flex flex-wrap gap-4"
                                     aria-label="Xử lý đơn"
                                 >
+                                    <Link
+                                        className="underline"
+                                        href={`/orders/view?orderId=${order.id}`}
+                                    >
+                                        Xem đơn hàng
+                                    </Link>
                                     {can("fulfillment.incidents.report") && (
                                         <Link
                                             className="underline"

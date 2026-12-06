@@ -6050,6 +6050,58 @@
         }
       }
     },
+    "/api/sales/orders/{orderId}": {
+      "get": {
+        "tags": [
+          "Sales"
+        ],
+        "operationId": "SalesOrderDetail",
+        "parameters": [
+          {
+            "name": "orderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderDetailView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/sales/orders/{orderId}/batches": {
       "post": {
         "tags": [
@@ -11272,6 +11324,24 @@
           "actor": {
             "type": "string",
             "format": "uuid"
+          }
+        }
+      },
+      "OrderDetailView": {
+        "required": [
+          "order",
+          "batches"
+        ],
+        "type": "object",
+        "properties": {
+          "order": {
+            "$ref": "#/components/schemas/OrderView"
+          },
+          "batches": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OpenOrderBatch"
+            }
           }
         }
       },
