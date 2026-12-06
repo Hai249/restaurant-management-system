@@ -11,6 +11,15 @@ export type BillingPaymentInput = {
     bankReference?: string;
 };
 
+export type SepayQr = {
+    code: string;
+    amount: number;
+    qrUrl: string;
+    bankName: string;
+    accountNumber: string;
+    accountName: string;
+};
+
 export class BillingApiError extends Error {
     constructor(
         readonly status: number,
@@ -68,15 +77,15 @@ export function createBillingApi(request: typeof authFetch = authFetch) {
                 "/api/billing/orders/" + id(orderId) + "/invoice",
             );
         },
-        momo(
+        sepay(
             invoiceId: number | string,
             businessDayId: string,
             amount: number,
             key: string,
         ) {
-            return json<{ payUrl: string }>(
+            return json<SepayQr>(
                 request,
-                "/api/billing/invoices/" + id(invoiceId) + "/momo",
+                "/api/billing/invoices/" + id(invoiceId) + "/sepay",
                 {
                     method: "POST",
                     headers: commandHeaders(key),
@@ -84,23 +93,11 @@ export function createBillingApi(request: typeof authFetch = authFetch) {
                 },
             );
         },
-        resumeMomo(orderId: string) {
-            return json<{ payUrl: string }>(
+        sepayQr(code: string) {
+            return json<SepayQr>(
                 request,
-                "/api/billing/momo/" + encodeURIComponent(orderId) + "/resume",
-                { method: "POST" },
+                "/api/billing/sepay/" + encodeURIComponent(code),
             );
-        },
-        async reconcileMomo(orderId: string) {
-            const res = await request(
-                "/api/billing/momo/" + encodeURIComponent(orderId) + "/query",
-                { method: "POST" },
-            );
-            if (!res.ok) throw Error();
-            if (res.status === 204)
-                return "Đã đối chiếu. Kiểm tra trạng thái khoản thu và danh sách giao dịch cần tra soát.";
-            const result = await res.json();
-            return String(result.status);
         },
         collect(
             invoiceId: number | string,
