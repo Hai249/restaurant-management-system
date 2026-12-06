@@ -808,7 +808,137 @@ test("manager overview handles checklist errors without inventing zeros", async 
         page
             .getByRole("region", { name: "Công việc ngày bán" })
             .getByRole("link", { name: "Xem đơn", exact: true }),
-    ).toHaveAttribute("href", "/orders");
+    ).toHaveAttribute("href", "/orders/view");
+});
+
+test("order links open a read-only order with its current balance", async ({
+    page,
+}) => {
+    await mockIdentity(page, {
+        roles: ["Manager"],
+        permissions: [
+            "salesday.manage",
+            "sales.orders.manage",
+            "billing.payments.collect",
+        ],
+    });
+    await readFixtures(page);
+    let closed = false;
+    await page.route("**/api/salesday/day/close-checklist", (route) =>
+        route.fulfill({ json: { status: "DANG_BAN", blockers: [] } }),
+    );
+    await page.route("**/api/sales/orders/1", (route) =>
+        route.fulfill({
+            json: {
+                order: { ...orders[0], status: closed ? "DONG" : "MO" },
+                batches: [
+                    {
+                        id: 21,
+                        number: 1,
+                        status: "DA_XAC_NHAN",
+                        total: 80000,
+                        portions: [
+                            {
+                                id: 42,
+                                menuItemName: "Bún bò",
+                                variantName: "Tô lớn",
+                                optionNames: ["Thêm bò"],
+                                unitPrice: 80000,
+                                status: "DA_XAC_NHAN",
+                                note: "Ít hành",
+                            },
+                        ],
+                    },
+                ],
+            },
+        }),
+    );
+    await page.route("**/api/billing/orders/1/invoice", (route) =>
+        route.fulfill({
+            json: {
+                id: 9,
+                obligation: 80000,
+                netCollected: closed ? 70000 : 50000,
+                due: closed ? 0 : 20000,
+            },
+        }),
+    );
+    await page.goto("/");
+    await page
+        .getByRole("row")
+        .filter({ hasText: "DH-0001" })
+        .getByRole("link", { name: "Xem đơn", exact: true })
+        .click();
+    await expect(page).toHaveURL(/\/orders\/view\?orderId=1$/);
+    await expect(
+        page.getByRole("heading", { name: "Đơn hàng DH-0001" }),
+    ).toBeVisible();
+    await expect(page.getByText("Đang mở", { exact: true })).toBeVisible();
+    const lines = page.getByRole("region", { name: "Món đã gọi" });
+    await expect(lines).toContainText("Bún bò");
+    await expect(lines).toContainText("Thêm bò");
+    await expect(lines).toContainText("Ít hành");
+    await expect(page.getByText("20.000 VND", { exact: true })).toBeVisible();
+    await expect(
+        page.getByRole("button", { name: "Gọi món", exact: true }),
+    ).toHaveCount(0);
+    await expect(
+        page.getByRole("button", { name: "Ghi nhận khoản thu", exact: true }),
+    ).toHaveCount(0);
+    closed = true;
+    await page.reload();
+    await expect(page.getByText("Đã đóng", { exact: true })).toBeVisible();
+    await expect(page.getByText("0 VND", { exact: true })).toBeVisible();
+    await page.getByRole("link", { name: "Về danh sách đơn" }).click();
+    await expect(
+        page.getByRole("heading", { name: "Đơn hàng đang mở" }),
+    ).toBeVisible();
+    await expect(page.getByRole("link", { name: /DH-0002/ })).toHaveAttribute(
+        "href",
+        "/orders/view?orderId=2",
+    );
+});
+
+test("an open unbilled order estimates only pending or confirmed batches", async ({
+    page,
+}) => {
+    await mockIdentity(page, {
+        permissions: ["sales.orders.manage", "billing.payments.collect"],
+    });
+    await readFixtures(page);
+    await page.route("**/api/sales/orders/1", (route) =>
+        route.fulfill({
+            json: {
+                order: { ...orders[0], status: "MO" },
+                batches: [
+                    {
+                        id: 1,
+                        number: 1,
+                        status: "CHO_XAC_NHAN",
+                        total: 45000,
+                        portions: [],
+                    },
+                    {
+                        id: 2,
+                        number: 2,
+                        status: "DA_TU_CHOI",
+                        total: 90000,
+                        portions: [],
+                    },
+                ],
+            },
+        }),
+    );
+    await page.route("**/api/billing/orders/1/invoice", (route) =>
+        route.fulfill({
+            status: 404,
+            json: { code: "billing.invoice.not_found" },
+        }),
+    );
+    await page.goto("/orders/view?orderId=1");
+    await expect(page.getByText("Đang mở", { exact: true })).toBeVisible();
+    await expect(page.getByText("Tạm tính", { exact: true })).toBeVisible();
+    await expect(page.getByText("45.000 VND", { exact: true })).toBeVisible();
 });
 
 test("reports keep no closed days distinct from zero revenue", async ({
