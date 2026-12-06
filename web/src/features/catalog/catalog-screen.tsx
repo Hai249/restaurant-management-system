@@ -11,6 +11,7 @@ import {
 } from "./api";
 import { CatalogEditor, type Editor } from "./catalog-editor";
 import { DishBrowser } from "./dish-browser";
+import { MenuPhoto, menuPhotoSource } from "./menu-photo";
 
 import styles from "./catalog.module.css";
 
@@ -198,6 +199,13 @@ export function CatalogScreen() {
                                         </div>
                                     </div>
                                     <p>Mã: {item.code}</p>
+                                    <MenuPhoto
+                                        src={menuPhotoSource(
+                                            item.id,
+                                            item.imageObjectKey,
+                                        )}
+                                        detailName={item.name}
+                                    />
                                     <div className={styles.toolbar}>
                                         <h3>Biến thể & giá bán</h3>
                                         {edit(
