@@ -330,6 +330,73 @@ test("mobile menu traps focus, closes with Escape and returns focus", async ({
     await expect(trigger).toBeFocused();
 });
 
+test("dish details use the matching demo photo until a replacement is uploaded", async ({
+    page,
+}) => {
+    await mockIdentity(page, { permissions: ["catalog.availability.manage"] });
+    await readFixtures(page);
+    const id = "f5a78aa3-22e4-4a8d-9755-c324e65186f0";
+    const folder = id.replaceAll("-", "");
+    const oldKey = `menu/${folder}/77a5c6e67b11038cff6df418d5b883c7ca51bf46ddf9b0f43687de56d860447c.jpg`;
+    const newPhoto = `${"b".repeat(64)}.webp`;
+    let imageObjectKey = oldKey;
+    await page.route("**/api/catalog/menu", (route) =>
+        route.fulfill({
+            json: {
+                ...menu,
+                items: [
+                    { ...menu.items[0], id, imageObjectKey },
+                    { ...menu.items[1], active: true },
+                ],
+            },
+        }),
+    );
+    await page.route(
+        `**/api/public/menu-images/${folder}/${newPhoto}`,
+        (route) =>
+            route.fulfill({
+                path: "public/images/demo-menu/bun-bo-hue.webp",
+                contentType: "image/webp",
+            }),
+    );
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/menu");
+    const bun = page.getByRole("button", { name: "Chi tiết món Bún bò" });
+    await bun.click();
+    const image = page.getByRole("img", { name: "Bún bò" });
+    await expect(image).toHaveAttribute(
+        "src",
+        /\/images\/demo-menu\/bun-bo-hue\.webp$/,
+    );
+    await image.scrollIntoViewIfNeeded();
+    await expect
+        .poll(() =>
+            image.evaluate((element: HTMLImageElement) => element.naturalWidth),
+        )
+        .toBeGreaterThan(0);
+    await page
+        .getByRole("button", { name: "Chi tiết món Món đã ngừng" })
+        .click();
+    await expect(image).toHaveCount(0);
+    await expect(
+        page.getByText("Chưa có ảnh món", { exact: true }),
+    ).toBeVisible();
+    await bun.click();
+    imageObjectKey = `menu/${folder}/${newPhoto}`;
+    await page.getByRole("button", { name: "Tải lại", exact: true }).click();
+    await expect(image).toHaveAttribute(
+        "src",
+        new URL(`/api/public/menu-images/${folder}/${newPhoto}`, page.url())
+            .href,
+    );
+    await image.scrollIntoViewIfNeeded();
+    await expect
+        .poll(() =>
+            image.evaluate((element: HTMLImageElement) => element.naturalWidth),
+        )
+        .toBeGreaterThan(0);
+});
+
 test("catalog temporary sold-out stays active and archived history remains available", async ({
     page,
 }) => {

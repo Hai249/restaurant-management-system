@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Plus, Minus, User } from "lucide-react";
-import { MenuPhoto } from "@/features/catalog/menu-photo";
+import { MenuPhoto, menuPhotoSource } from "@/features/catalog/menu-photo";
 import { useGuestAccess } from "./guest-access";
 import {
     guestHeaders,
@@ -267,7 +267,12 @@ function GuestMenuContent({
 
                         return (
                             <article key={dish.id} className="guest-dish">
-                                <MenuPhoto objectKey={dish.imageObjectKey} />
+                                <MenuPhoto
+                                    src={menuPhotoSource(
+                                        dish.menuItemId,
+                                        dish.imageObjectKey,
+                                    )}
+                                />
                                 <div className="guest-dish-body min-w-0 flex-1 space-y-1">
                                     <div className="flex items-center gap-1.5">
                                         <h2 className="font-bold text-sm text-slate-900 leading-tight">
