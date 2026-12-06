@@ -278,7 +278,7 @@ function OpenOrdersSummary() {
         <section className="workspace-panel">
             <div className="panel-heading">
                 <h2>Đơn đang phục vụ</h2>
-                <Link href="/orders">
+                <Link href="/orders/view">
                     Xem tất cả <ArrowRight size={15} />
                 </Link>
             </div>
@@ -316,7 +316,7 @@ function OpenOrdersSummary() {
                                         <td>
                                             <Link
                                                 href={
-                                                    "/orders?orderId=" +
+                                                    "/orders/view?orderId=" +
                                                     order.id
                                                 }
                                             >
