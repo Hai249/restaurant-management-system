@@ -71,7 +71,18 @@ function OrderIncidents({ orderId }: { orderId?: string }) {
                     />
                 </label>
                 <Button className="min-h-11" type="submit">
-                    {input ? "Tìm phiếu theo đơn" : "Hiện phiếu đang mở"}
+                    Tìm phiếu theo đơn
+                </Button>
+                <Button
+                    className="min-h-11"
+                    type="button"
+                    variant="outline"
+                    onClick={() => {
+                        setInput("");
+                        setLookup(undefined);
+                    }}
+                >
+                    Xem tất cả đơn đang mở
                 </Button>
             </form>
             <IncidentPanel key={lookup} orderId={lookup} />

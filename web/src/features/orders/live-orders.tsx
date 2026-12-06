@@ -653,8 +653,10 @@ function OrdersWorkspace() {
                     {can("fulfillment.portions.serve") && (
                         <div hidden={tab !== "serve"}>
                             <KitchenLive
+                                key={order?.id}
                                 permissions={permissions}
                                 orderCode={scopedCode}
+                                orderId={order ? Number(order.id) : undefined}
                             />
                         </div>
                     )}

@@ -16,14 +16,8 @@ import {
 } from "@/features/operations/operation-request";
 import type { components } from "@/lib/api/generated";
 
-type Snapshot = components["schemas"]["OperationsSnapshot"];
-// HIE-6.1 incident response fields used by the pending queue.
-type PendingIncident = {
-    id: number | string;
-    ticketId: number | string;
-    reason: string;
-    version: string;
-};
+type Ticket = components["schemas"]["TicketView"];
+type PendingIncident = components["schemas"]["IncidentView"];
 
 const decisions = [
     { code: "LAM_LAI", label: "Làm lại món" },
@@ -49,52 +43,56 @@ export function IncidentPanel({ orderId }: { orderId?: string }) {
     const [ticketId, selectTicket] = useState("");
     const [incident, selectIncident] = useState<PendingIncident | null>(null);
     const [decision, setDecision] = useState<Decision | "">("");
-    const [reason, setReason] = useState("");
+    const [reportReason, setReportReason] = useState("");
+    const [decisionReason, setDecisionReason] = useState("");
     const [notice, setNotice] = useState("");
     const incidents = useQuery({
         queryKey: ["fulfillment", "pending-incidents"],
+        refetchInterval: 3000,
         queryFn: ({ signal }) =>
             readOperation<PendingIncident[]>(
                 "/api/fulfillment/incidents",
                 signal,
             ),
     });
-    const snapshot = useQuery({
+    const candidates = useQuery({
         queryKey: ["fulfillment", "incident-tickets", orderId],
+        refetchInterval: 3000,
         queryFn: ({ signal }) =>
-            readOperation<Snapshot>(
-                "/api/fulfillment/snapshot" +
+            readOperation<Ticket[]>(
+                "/api/fulfillment/incident-tickets" +
                     (orderId ? "?orderId=" + encodeURIComponent(orderId) : ""),
                 signal,
             ),
     });
     const refresh = () =>
-        Promise.all([snapshot.refetch(), incidents.refetch()]);
+        Promise.all([candidates.refetch(), incidents.refetch()]);
     const command = useOperationCommand(async () => {
         setNotice(incident ? "Đã xử lý sự cố." : "Đã gửi báo cáo sự cố.");
-        selectIncident(null);
-        selectTicket("");
-        setReason("");
-        setDecision("");
+        if (incident) {
+            selectIncident(null);
+            setDecision("");
+            setDecisionReason("");
+        } else {
+            selectTicket("");
+            setReportReason("");
+        }
         await refresh();
     }, refresh);
     const pendingTickets = new Set(
         incidents.data?.map((row) => String(row.ticketId)),
     );
     const tickets =
-        snapshot.data?.tickets.filter(
-            (row) =>
-                ticketStatuses[row.status] &&
-                !pendingTickets.has(String(row.id)),
-        ) ?? [];
+        candidates.data?.filter((row) => !pendingTickets.has(String(row.id))) ??
+        [];
     const ticket = tickets.find((row) => String(row.id) === ticketId);
     const currentIncident = incidents.data?.find(
         (row) => String(row.id) === String(incident?.id),
     );
     const changed = incident && currentIncident?.version !== incident.version;
-    const error = command.error ?? incidents.error ?? snapshot.error;
-    const loading = incidents.isPending || snapshot.isPending;
-    const disabled = loading || command.isPending || incidents.isError;
+    const error = command.error ?? incidents.error ?? candidates.error;
+    const loading = incidents.isPending || candidates.isPending;
+    const disabled = command.isPending;
     return (
         <section
             className="grid max-w-3xl gap-4 border-t pt-5"
@@ -110,7 +108,7 @@ export function IncidentPanel({ orderId }: { orderId?: string }) {
                     disabled={
                         command.isPending ||
                         incidents.isFetching ||
-                        snapshot.isFetching
+                        candidates.isFetching
                     }
                     onClick={() => {
                         command.reset();
@@ -124,8 +122,9 @@ export function IncidentPanel({ orderId }: { orderId?: string }) {
             {notice && <p role="status">{notice}</p>}
             {error && (
                 <p role="alert" className="text-sm text-red-700">
-                    {incidents.error instanceof OperationError &&
-                    incidents.error.status === 404
+                    {error instanceof OperationError &&
+                    error.status === 404 &&
+                    (error === incidents.error || error === candidates.error)
                         ? "Máy chủ hiện tại chưa cung cấp API sự cố món."
                         : error.message}
                 </p>
@@ -158,7 +157,7 @@ export function IncidentPanel({ orderId }: { orderId?: string }) {
                                         command.reset();
                                         setNotice("");
                                         selectIncident(row);
-                                        setReason("");
+                                        setDecisionReason("");
                                         setDecision("");
                                     }}
                                 >
@@ -179,7 +178,7 @@ export function IncidentPanel({ orderId }: { orderId?: string }) {
                             !approve ||
                             changed ||
                             !decision ||
-                            !reason.trim()
+                            !decisionReason.trim()
                         )
                             return;
                         command.mutate({
@@ -189,7 +188,7 @@ export function IncidentPanel({ orderId }: { orderId?: string }) {
                                 version: incident.version,
                                 decision:
                                     decision === "reject" ? null : decision,
-                                reason: reason.trim(),
+                                reason: decisionReason.trim(),
                             },
                         });
                     }}
@@ -229,8 +228,10 @@ export function IncidentPanel({ orderId }: { orderId?: string }) {
                             required
                             maxLength={1000}
                             disabled={disabled}
-                            value={reason}
-                            onChange={(event) => setReason(event.target.value)}
+                            value={decisionReason}
+                            onChange={(event) =>
+                                setDecisionReason(event.target.value)
+                            }
                         />
                     </label>
                     <div className="flex flex-wrap gap-2">
@@ -239,7 +240,7 @@ export function IncidentPanel({ orderId }: { orderId?: string }) {
                             disabled={
                                 disabled ||
                                 !decision ||
-                                !reason.trim() ||
+                                !decisionReason.trim() ||
                                 !!changed
                             }
                         >
@@ -254,7 +255,7 @@ export function IncidentPanel({ orderId }: { orderId?: string }) {
                             disabled={command.isPending}
                             onClick={() => {
                                 selectIncident(null);
-                                setReason("");
+                                setDecisionReason("");
                             }}
                         >
                             Quay lại
@@ -262,14 +263,13 @@ export function IncidentPanel({ orderId }: { orderId?: string }) {
                     </div>
                 </form>
             ) : (
-                incidents.data &&
-                snapshot.data &&
-                !snapshot.isError && (
+                candidates.data && (
                     <form
                         className="grid max-w-md gap-2 border-t pt-3"
                         onSubmit={(event) => {
                             event.preventDefault();
-                            if (disabled || !ticket || !reason.trim()) return;
+                            if (disabled || !ticket || !reportReason.trim())
+                                return;
                             setNotice("");
                             command.mutate({
                                 path: `/api/fulfillment/tickets/${ticket.id}/incidents`,
@@ -277,7 +277,7 @@ export function IncidentPanel({ orderId }: { orderId?: string }) {
                                 body: {
                                     version: ticket.version,
                                     station: ticket.station,
-                                    reason: reason.trim(),
+                                    reason: reportReason.trim(),
                                 },
                             });
                         }}
@@ -292,10 +292,12 @@ export function IncidentPanel({ orderId }: { orderId?: string }) {
                                         className={field}
                                         required
                                         disabled={disabled}
-                                        value={ticketId}
-                                        onChange={(event) =>
-                                            selectTicket(event.target.value)
-                                        }
+                                        value={ticket ? ticketId : ""}
+                                        onChange={(event) => {
+                                            selectTicket(event.target.value);
+                                            setReportReason("");
+                                            command.reset();
+                                        }}
                                     >
                                         <option value="">Chọn phiếu</option>
                                         {tickets.map((row) => (
@@ -318,17 +320,19 @@ export function IncidentPanel({ orderId }: { orderId?: string }) {
                                         className={field}
                                         required
                                         maxLength={1000}
-                                        disabled={disabled}
-                                        value={reason}
+                                        disabled={disabled || !ticket}
+                                        value={reportReason}
                                         onChange={(event) =>
-                                            setReason(event.target.value)
+                                            setReportReason(event.target.value)
                                         }
                                     />
                                 </label>
                                 <Button
                                     className="min-h-11 justify-self-start"
                                     disabled={
-                                        disabled || !ticket || !reason.trim()
+                                        disabled ||
+                                        !ticket ||
+                                        !reportReason.trim()
                                     }
                                 >
                                     {command.isPending
