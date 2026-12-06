@@ -56,10 +56,10 @@ export default function LoginPage() {
             </section>
             <div className="login-form w-full space-y-7">
                 <header className="space-y-3 text-center">
-                    <p className="flex items-center justify-center gap-2 font-semibold">
+                    <p className="login-form-brand flex items-center justify-center gap-2 font-semibold">
                         <UtensilsCrossed
                             aria-hidden="true"
-                            className="size-8 rounded-md bg-primary p-1.5 text-white"
+                            className="size-8 rounded-md border border-current p-1.5 text-primary"
                         />
                         Restaurant OS
                     </p>
@@ -119,7 +119,7 @@ export default function LoginPage() {
                             />
                             <button
                                 type="button"
-                                className="absolute inset-y-0 right-0 grid w-11 place-items-center rounded-md text-muted-foreground"
+                                className="login-password-toggle absolute top-0 right-0 grid size-11 place-items-center rounded-md"
                                 aria-label={
                                     showPassword
                                         ? "Ẩn mật khẩu"
@@ -169,7 +169,10 @@ export default function LoginPage() {
                             {error}
                         </p>
                     )}
-                    <Button className="w-full min-h-11" disabled={loading}>
+                    <Button
+                        className="login-submit min-h-11 w-full"
+                        disabled={loading}
+                    >
                         {loading ? "Đang đăng nhập…" : "Đăng nhập"}
                     </Button>
                 </form>

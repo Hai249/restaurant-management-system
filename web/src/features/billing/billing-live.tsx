@@ -168,6 +168,15 @@ function BillingWorkspace({
               (payment) => payment.bankReference === SEPAY_PREFIX + qr.code,
           )?.status
         : undefined;
+    const paymentValid =
+        amount !== null &&
+        amount > 0 &&
+        amount <= available &&
+        (method === "TIEN_MAT"
+            ? tendered !== null && tendered >= amount
+            : !!reference.trim());
+    const waiverValid =
+        waiver !== null && waiver > 0 && waiver <= available && !!reason.trim();
     return (
         <section
             className="min-w-0 space-y-4 border-t pt-4"
@@ -232,7 +241,13 @@ function BillingWorkspace({
                     className="grid gap-3 sm:grid-cols-2"
                     onSubmit={(event) => {
                         event.preventDefault();
-                        if (!amount || !businessDayId) return;
+                        if (
+                            busy ||
+                            !paymentValid ||
+                            amount === null ||
+                            !businessDayId
+                        )
+                            return;
                         const input: BillingPaymentInput = {
                             businessDayId,
                             method,
@@ -329,14 +344,7 @@ function BillingWorkspace({
                             Điền số tiền còn lại
                         </Button>
                         <Button
-                            disabled={
-                                busy ||
-                                !businessDayId ||
-                                !amount ||
-                                amount > available ||
-                                (method === "TIEN_MAT" &&
-                                    (tendered ?? 0) < amount)
-                            }
+                            disabled={busy || !businessDayId || !paymentValid}
                         >
                             {busy ? "Đang xử lý…" : "Ghi nhận khoản thu"}
                         </Button>
@@ -472,7 +480,13 @@ function BillingWorkspace({
                     className="grid gap-3 border-t pt-3"
                     onSubmit={(event) => {
                         event.preventDefault();
-                        if (!waiver || !businessDayId || !reason.trim()) return;
+                        if (
+                            busy ||
+                            !waiverValid ||
+                            waiver === null ||
+                            !businessDayId
+                        )
+                            return;
                         const input = {
                             businessDayId,
                             amount: waiver,
@@ -508,12 +522,7 @@ function BillingWorkspace({
                     </label>
                     <Button
                         variant="outline"
-                        disabled={
-                            busy ||
-                            !waiver ||
-                            waiver > available ||
-                            !businessDayId
-                        }
+                        disabled={busy || !businessDayId || !waiverValid}
                     >
                         Xác nhận miễn thu
                     </Button>

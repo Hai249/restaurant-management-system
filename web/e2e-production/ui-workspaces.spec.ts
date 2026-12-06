@@ -514,6 +514,11 @@ test("staff opens the table order, keeps draft across tabs and serves only its p
     await expect(
         queue.getByRole("button", { name: "Giao món", exact: true }),
     ).toHaveCount(0);
+    await expect(queue.getByText("Đã giao Bún bò.")).toBeVisible();
+    await queue.getByRole("button", { name: "Đã giao 1" }).click();
+    await expect(
+        queue.getByRole("region", { name: "Đã giao", exact: true }),
+    ).toContainText("Phiếu #1");
     expect(delivered).toEqual([1]);
     await page.getByRole("button", { name: "Gọi món", exact: true }).click();
     await expect(page.getByLabel("Ghi chú", { exact: true })).toHaveValue(
@@ -524,6 +529,145 @@ test("staff opens the table order, keeps draft across tabs and serves only its p
     await expect(
         queue.getByRole("button", { name: "Giao món", exact: true }),
     ).toHaveCount(1);
+});
+
+test("delivery works over HTTP and retains the served ticket when reopening the order", async ({
+    page,
+}) => {
+    await mockIdentity(page, {
+        permissions: [
+            "sales.orders.manage",
+            "fulfillment.portions.serve",
+            "billing.payments.collect",
+        ],
+    });
+    await readFixtures(page);
+    await page.route("**/hubs/operations/negotiate**", (route) =>
+        route.fulfill({ status: 503, json: {} }),
+    );
+    let ticket = { ...tickets[0] };
+    await page.route("**/api/fulfillment/snapshot**", (route) => {
+        const orderId = new URL(route.request().url()).searchParams.get(
+            "orderId",
+        );
+        const served = ticket.status === "DA_GIAO";
+        return route.fulfill({
+            json: {
+                tickets: orderId === "1" || !served ? [ticket] : [],
+                tombstones: served
+                    ? [{ id: ticket.id, version: ticket.version }]
+                    : [],
+            },
+        });
+    });
+    await page.route("**/api/fulfillment/tickets/1/deliver", (route) => {
+        expect(route.request().postDataJSON()).toMatchObject({
+            station: "BEP",
+            version: tickets[0].version,
+        });
+        ticket = { ...ticket, status: "DA_GIAO", version: "AAAAAAAAAAI=" };
+        return route.fulfill({ json: ticket });
+    });
+    await page.route("**/api/billing/orders/1/invoice", (route) =>
+        route.fulfill({
+            json: {
+                id: 9,
+                orderId: 1,
+                obligation: 50000,
+                netCollected: 0,
+                due: 50000,
+                reserved: 0,
+                available: 50000,
+                payments: [],
+            },
+        }),
+    );
+    await page.goto("/orders?orderId=1&tab=serve");
+    const queue = page.getByRole("region", { name: "Món chờ giao" });
+    await queue.getByRole("button", { name: "Giao món", exact: true }).click();
+    await expect(
+        queue.getByRole("button", { name: "Đã giao 1" }),
+    ).toBeVisible();
+    await page.reload();
+    await queue.getByRole("button", { name: "Đã giao 1" }).click();
+    await expect(
+        queue.getByRole("region", { name: "Đã giao", exact: true }),
+    ).toContainText("Phiếu #1");
+    await page.getByRole("button", { name: "Thu tiền", exact: true }).click();
+    await expect(page.getByTestId("invoice-due")).toHaveText("50.000 VND");
+});
+
+test("manager can report a second ticket after submitting and deciding an incident", async ({
+    page,
+}) => {
+    await mockIdentity(page, {
+        roles: ["Manager"],
+        permissions: [
+            "sales.orders.manage",
+            "fulfillment.incidents.report",
+            "fulfillment.incidents.approve",
+        ],
+    });
+    await readFixtures(page);
+    const pending = new Map<
+        number,
+        { id: number; ticketId: number; version: string; reason: string }
+    >();
+    const requests: string[] = [];
+    await page.route("**/api/fulfillment/incident-tickets**", (route) => {
+        const orderId = new URL(route.request().url()).searchParams.get(
+            "orderId",
+        );
+        return route.fulfill({
+            json: tickets.filter(
+                ({ id }) =>
+                    (!orderId || orderId === String(id)) && !pending.has(id),
+            ),
+        });
+    });
+    await page.route("**/api/fulfillment/incidents", (route) =>
+        route.fulfill({ json: [...pending.values()] }),
+    );
+    await page.route("**/api/fulfillment/tickets/*/incidents", (route) => {
+        const ticketId = Number(
+            new URL(route.request().url()).pathname.split("/").at(-2),
+        );
+        const { version, reason, requestKey } = route.request().postDataJSON();
+        expect(version).toBe(tickets[0].version);
+        requests.push(requestKey);
+        const row = { id: ticketId, ticketId, reason, version };
+        pending.set(ticketId, row);
+        return route.fulfill({ json: row });
+    });
+    await page.route("**/api/fulfillment/incidents/1/decision", (route) => {
+        expect(route.request().postDataJSON()).toMatchObject({
+            decision: "LAM_LAI",
+            reason: "Làm lại đúng món",
+        });
+        pending.delete(1);
+        return route.fulfill({ json: {} });
+    });
+    await page.goto("/orders?orderId=1&view=incidents");
+    const picker = page.getByRole("combobox", { name: "Phiếu chế biến" });
+    const reason = page.getByLabel("Lý do báo sự cố");
+    await picker.selectOption("1");
+    await reason.fill("Món không đúng");
+    await page.getByRole("button", { name: "Gửi báo cáo" }).click();
+    await expect(page.getByText("Đã gửi báo cáo sự cố.")).toBeVisible();
+    await page.getByRole("button", { name: "Xử lý", exact: true }).click();
+    await page
+        .getByRole("combobox", { name: "Quyết định" })
+        .selectOption("LAM_LAI");
+    await page.getByLabel("Lý do xử lý").fill("Làm lại đúng món");
+    await page.getByRole("button", { name: "Xác nhận quyết định" }).click();
+    await expect(page.getByText("Đã xử lý sự cố.")).toBeVisible();
+    await page.getByRole("button", { name: "Xem tất cả đơn đang mở" }).click();
+    await picker.selectOption("2");
+    await expect(reason).toHaveValue("");
+    await reason.fill("Khách báo thiếu món");
+    await page.getByRole("button", { name: "Gửi báo cáo" }).click();
+    await expect(page.getByText("Khách báo thiếu món")).toBeVisible();
+    expect(new Set(requests).size).toBe(2);
 });
 
 test("kitchen board shows all desktop stages, stacks tickets, and never offers delivery", async ({
@@ -914,6 +1058,71 @@ test("cash collection keeps input across tabs and retries the same payment key",
     ).toBeLessThanOrEqual(390);
 });
 
+test("cash, tender and waiver fields accept amounts beyond four digits", async ({
+    page,
+}) => {
+    await mockIdentity(page, {
+        roles: ["Manager"],
+        permissions: [
+            "sales.orders.manage",
+            "billing.payments.collect",
+            "billing.waivers.approve",
+        ],
+    });
+    await readFixtures(page);
+    let due = 1375000;
+    let collected = 0;
+    await page.route("**/api/billing/orders/1/invoice", (route) =>
+        route.fulfill({
+            json: {
+                id: 9,
+                orderId: 1,
+                obligation: 1375000,
+                netCollected: collected,
+                due,
+                reserved: 0,
+                available: due,
+                payments: [],
+            },
+        }),
+    );
+    await page.route("**/api/billing/invoices/9/payments", (route) => {
+        expect(route.request().postDataJSON()).toMatchObject({
+            amount: 1250000,
+            tendered: 1500000,
+            method: "TIEN_MAT",
+        });
+        collected = 1250000;
+        due -= collected;
+        return route.fulfill({ json: { id: 1 } });
+    });
+    await page.route("**/api/billing/invoices/9/waivers", (route) => {
+        expect(route.request().postDataJSON()).toMatchObject({
+            amount: 125000,
+        });
+        due -= 125000;
+        return route.fulfill({ json: { id: 2 } });
+    });
+    await page.goto("/orders?orderId=1&tab=pay");
+    const amount = page.getByLabel("Số tiền thu");
+    const tender = page.getByLabel("Khách đưa");
+    await amount.pressSequentially("1250000");
+    await expect(amount).toHaveValue("1250000");
+    await tender.pressSequentially("1500000");
+    await expect(amount).toHaveValue("1.250.000");
+    await expect(page.getByText(/Tiền trả khách:/)).toContainText(
+        "250.000 VND",
+    );
+    await page.getByRole("button", { name: "Ghi nhận khoản thu" }).click();
+    await expect(page.getByTestId("invoice-due")).toHaveText("125.000 VND");
+    const waiver = page.getByLabel("Số tiền miễn thu");
+    await waiver.pressSequentially("125000");
+    await page.getByLabel("Lý do miễn thu").fill("Miễn phần còn lại");
+    await expect(waiver).toHaveValue("125.000");
+    await page.getByRole("button", { name: "Xác nhận miễn thu" }).click();
+    await expect(page.getByTestId("invoice-due")).toHaveText("0 VND");
+});
+
 test("SePay QR carries the payment amount, can be reopened, and shows success when the transfer arrives", async ({
     page,
 }) => {
@@ -1020,7 +1229,7 @@ test("staff counts never request the manager-only ingredient catalog", async ({
                     ingredientId: 1,
                     name: "Gạo",
                     openingQuantity: 0,
-                    draft: 0,
+                    draft: null,
                     approved: null,
                     version: "AQ==",
                 },
@@ -1043,6 +1252,77 @@ test("staff counts never request the manager-only ingredient catalog", async ({
         .click();
     await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
     expect(catalogReads).toBe(0);
+});
+
+test("stock count rows show their own draft and approval states", async ({
+    page,
+}) => {
+    await mockIdentity(page, {
+        roles: ["Manager"],
+        permissions: ["inventory.counts.enter", "inventory.counts.approve"],
+    });
+    await readFixtures(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+    const rice = {
+        ingredientId: 1,
+        name: "Gạo",
+        openingQuantity: 3,
+        draft: null as number | null,
+        approved: null as number | null,
+        version: "AQ==",
+    };
+    const tea = {
+        ingredientId: 2,
+        name: "Trà",
+        openingQuantity: 4,
+        draft: null,
+        approved: null,
+        version: "AQ==",
+    };
+    await page.route("**/api/inventory/days/day/counts", (route) =>
+        route.fulfill({ json: [rice, tea] }),
+    );
+    await page.route("**/api/inventory/days/day/counts/1", (route) => {
+        expect(route.request().postDataJSON()).toEqual({
+            quantity: 0,
+            version: "AQ==",
+        });
+        rice.draft = 0;
+        rice.version = "Ag==";
+        return route.fulfill({ json: { id: 1 } });
+    });
+    await page.route("**/api/inventory/days/day/counts/1/approve", (route) => {
+        expect(route.request().postDataJSON()).toEqual({ version: "Ag==" });
+        rice.approved = rice.draft;
+        rice.version = "Aw==";
+        return route.fulfill({ json: { id: 1 } });
+    });
+    await page.goto("/inventory");
+    const row = page.getByRole("group", { name: "Gạo" });
+    const other = page.getByRole("group", { name: "Trà" });
+    const amount = row.getByRole("spinbutton");
+    const save = row.getByRole("button", { name: "Lưu nháp" });
+    const approve = row.getByRole("button", { name: "Duyệt", exact: true });
+    await expect(row.getByRole("status")).toHaveText("Chưa kiểm kê");
+    await expect(approve).toBeDisabled();
+    await amount.fill("");
+    await expect(save).toBeDisabled();
+    await amount.fill("0");
+    await expect(row.getByRole("status")).toHaveText("Chưa lưu thay đổi");
+    await save.click();
+    await expect(row.getByRole("status")).toHaveText("Đã lưu nháp · Chờ duyệt");
+    await expect(row.getByText(/Số nháp 0/)).toBeVisible();
+    await approve.click();
+    await expect(row.getByRole("status")).toHaveText("Đã duyệt");
+    await expect(approve).toBeDisabled();
+    await expect(save).toBeDisabled();
+    await expect(other.getByRole("status")).toHaveText("Chưa kiểm kê");
+    await page.reload();
+    await expect(row.getByRole("status")).toHaveText("Đã duyệt");
+    await expect(row.getByText(/Số đã duyệt 0/)).toBeVisible();
+    expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(390);
 });
 
 test("order drafts stay with their order and retain every line after a failed send", async ({
