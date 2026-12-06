@@ -197,7 +197,7 @@ function InventoryWorkspace() {
             {tab === "adjust" && user && canAdjust && (
                 <StockAdjustment key={user.id} />
             )}
-            {message && (
+            {tab === "counts" && message && (
                 <p
                     role="status"
                     className="border-l-4 border-emerald-500 bg-emerald-50 p-3 text-sm"
@@ -212,7 +212,7 @@ function InventoryWorkspace() {
                         {catalog.error.message}
                     </p>
                 )}
-            {error && (
+            {tab === "counts" && error && (
                 <p
                     role="alert"
                     className="border-l-4 border-red-600 bg-red-50 p-3 text-sm"
