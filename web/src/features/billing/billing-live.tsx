@@ -6,7 +6,6 @@ import {
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
-import QRCode from "qrcode";
 import { Button } from "@/components/ui/button";
 import { usePermissions } from "@/components/permission-provider";
 import { MoneyInput, money } from "@/components/ops/controls";
@@ -14,8 +13,14 @@ import {
     BillingApiError,
     createBillingApi,
     type BillingPaymentInput,
+    type SepayQr,
 } from "./api";
 import { RequestAttempts } from "./request-attempts";
+import { SepayQrPanel, type SepayQrStatus } from "./sepay-qr-panel";
+
+const SEPAY_PREFIX = "SePay-";
+const SEPAY_MIN = 1000;
+const SEPAY_MAX = 500000000;
 
 export function BillingLive(
     props: {
@@ -62,25 +67,15 @@ function BillingWorkspace({
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState("");
     const [notice, setNotice] = useState("");
-    const [qr, setQr] = useState<{
-        order: string;
-        image: string;
-        payUrl: string;
-    } | null>(null);
+    const [qr, setQr] = useState<SepayQr | null>(null);
     const [openingQr, setOpeningQr] = useState<string | null>(null);
-    async function showQr(order: string, payUrl: string) {
-        setQr({ order, payUrl, image: await QRCode.toDataURL(payUrl) });
-    }
-    async function resumeQr(order: string) {
-        setOpeningQr(order);
+    async function resumeQr(code: string) {
+        setOpeningQr(code);
         setError("");
         try {
-            const { payUrl } = await api.resumeMomo(order);
-            await showQr(order, payUrl);
+            setQr(await api.sepayQr(code));
         } catch {
-            setError(
-                "Chưa mở được QR MoMo. Hãy thử lại trên khoản thu này hoặc tra soát nếu khách đã trả.",
-            );
+            setError("Chưa mở được QR chuyển khoản. Hãy thử lại.");
         } finally {
             setOpeningQr(null);
             await invoice.refetch();
@@ -99,7 +94,8 @@ function BillingWorkspace({
         try {
             await action(key);
             attempts.current.complete(operation, key);
-            setNotice("Đã ghi nhận thành công.");
+            // Tạo QR chưa phải là ghi nhận khoản thu; kết quả hiện ở khung QR.
+            setNotice(operation === "sepay" ? "" : "Đã ghi nhận thành công.");
             setAmount(null);
             setTendered(null);
             setWaiver(null);
@@ -111,10 +107,12 @@ function BillingWorkspace({
                 "billing.idempotency.conflict":
                     "Yêu cầu đã được dùng cho nội dung khác. Kiểm tra lại trạng thái.",
                 "salesday.day.not_open": "Ngày bán không còn mở.",
-                "billing.momo.unconfigured":
-                    "Cửa hàng chưa cấu hình thanh toán MoMo.",
-                "billing.momo.create_unconfirmed":
-                    "MoMo chưa trả về mã QR. Hãy mở lại QR từ khoản thu đang chờ.",
+                "billing.sepay.unconfigured":
+                    "Cửa hàng chưa cấu hình chuyển khoản SePay. Có thể ghi nhận chuyển khoản thủ công.",
+                "billing.sepay.amount":
+                    "Số tiền QR phải từ 1.000 đến 500.000.000 đồng.",
+                "billing.sepay.code_conflict":
+                    "Mã thanh toán bị trùng. Hãy tạo lại QR.",
             };
             setError(
                 cause instanceof BillingApiError
@@ -122,7 +120,7 @@ function BillingWorkspace({
                           "Không thể ghi nhận. Hãy kiểm tra trạng thái và thử lại cùng nội dung nếu chưa rõ kết quả.")
                     : "Mất kết nối. Kiểm tra hóa đơn trước khi thử lại; yêu cầu đang giữ mã chống trùng.",
             );
-            if (operation === "momo") await invoice.refetch();
+            if (operation === "sepay") await invoice.refetch();
         } finally {
             setBusy(false);
         }
@@ -165,6 +163,11 @@ function BillingWorkspace({
     const bill = invoice.data;
     const due = Number(bill.due);
     const available = Number(bill.available);
+    const qrStatus: SepayQrStatus = qr
+        ? bill.payments.find(
+              (payment) => payment.bankReference === SEPAY_PREFIX + qr.code,
+          )?.status
+        : undefined;
     return (
         <section
             className="min-w-0 space-y-4 border-t pt-4"
@@ -341,43 +344,49 @@ function BillingWorkspace({
                 </form>
             )}
             <section aria-label="Lịch sử thanh toán">
-                {can("billing.payments.collect") &&
+                {qr && (
+                    <SepayQrPanel
+                        qr={qr}
+                        status={qrStatus}
+                        onDismiss={() => setQr(null)}
+                    />
+                )}
+                {method === "CHUYEN_KHOAN" &&
+                    can("billing.payments.collect") &&
                     businessDayId &&
-                    available >= 1000 && (
+                    available >= SEPAY_MIN && (
                         <Button
                             variant="outline"
                             disabled={busy}
                             onClick={() => {
                                 const charge = amount ?? available;
                                 if (
-                                    charge < 1000 ||
+                                    charge < SEPAY_MIN ||
                                     charge > available ||
-                                    charge > 50000000
+                                    charge > SEPAY_MAX
                                 ) {
                                     setError(
-                                        "Số tiền MoMo phải từ 1.000 đến 50.000.000 đồng và nằm trong số còn được thu.",
+                                        "Số tiền QR phải từ 1.000 đến 500.000.000 đồng và nằm trong số còn được thu.",
                                     );
                                     return;
                                 }
                                 void write(
-                                    "momo",
+                                    "sepay",
                                     [bill.id, businessDayId, charge],
-                                    async (key) => {
-                                        const { payUrl } = await api.momo(
-                                            bill.id,
-                                            businessDayId,
-                                            charge,
-                                            key,
-                                        );
-                                        await showQr(
-                                            key.replaceAll("-", ""),
-                                            payUrl,
-                                        );
-                                    },
+                                    async (key) =>
+                                        setQr(
+                                            await api.sepay(
+                                                bill.id,
+                                                businessDayId,
+                                                charge,
+                                                key,
+                                            ),
+                                        ),
                                 );
                             }}
                         >
-                            Tạo QR MoMo · {money(amount ?? available)} VND
+                            Tạo QR chuyển khoản · {money(amount ?? available)}{" "}
+                            VND
                         </Button>
                     )}
                 <h3 className="font-semibold">Lịch sử thanh toán</h3>
@@ -400,88 +409,35 @@ function BillingWorkspace({
                                   : "Đã hủy"}
                         </span>
                         {payment.status === "CHO_XAC_NHAN" &&
-                            payment.bankReference?.startsWith("MoMo-") && (
-                                <div>
-                                    {qr?.order ===
-                                    payment.bankReference.slice(5) ? (
-                                        <div className="grid justify-items-start gap-2">
-                                            <img
-                                                width={220}
-                                                height={220}
-                                                src={qr.image}
-                                                alt={
-                                                    "QR MoMo thanh toán " +
-                                                    money(
-                                                        Number(payment.amount),
-                                                    ) +
-                                                    " VND"
-                                                }
-                                            />
-                                            <a
-                                                className="inline-flex min-h-11 items-center underline"
-                                                href={qr.payUrl}
-                                                target="_blank"
-                                                rel="noreferrer"
-                                            >
-                                                Mở trang thanh toán MoMo
-                                            </a>
-                                        </div>
-                                    ) : (
-                                        <Button
-                                            variant="outline"
-                                            disabled={
-                                                busy || openingQr !== null
-                                            }
-                                            onClick={() =>
-                                                void resumeQr(
-                                                    payment.bankReference!.slice(
-                                                        5,
-                                                    ),
-                                                )
-                                            }
-                                        >
-                                            {openingQr ===
-                                            payment.bankReference.slice(5)
-                                                ? "Đang mở QR MoMo…"
-                                                : "Hiện QR MoMo"}
-                                        </Button>
-                                    )}
-                                    <Button
-                                        type="button"
-                                        variant="outline"
-                                        disabled={busy}
-                                        onClick={async () => {
-                                            setBusy(true);
-                                            try {
-                                                setNotice(
-                                                    await api.reconcileMomo(
-                                                        payment.bankReference!.slice(
-                                                            5,
-                                                        ),
-                                                    ),
-                                                );
-                                                await invoice.refetch();
-                                            } catch {
-                                                setError(
-                                                    "Không tra cứu được trạng thái từ MoMo. Vui lòng thử lại.",
-                                                );
-                                            } finally {
-                                                setBusy(false);
-                                            }
-                                        }}
-                                    >
-                                        Tra soát MoMo
-                                    </Button>
-                                </div>
+                            payment.bankReference?.startsWith(SEPAY_PREFIX) &&
+                            qr?.code !==
+                                payment.bankReference.slice(
+                                    SEPAY_PREFIX.length,
+                                ) && (
+                                <Button
+                                    variant="outline"
+                                    disabled={busy || openingQr !== null}
+                                    onClick={() =>
+                                        void resumeQr(
+                                            payment.bankReference!.slice(
+                                                SEPAY_PREFIX.length,
+                                            ),
+                                        )
+                                    }
+                                >
+                                    {openingQr ===
+                                    payment.bankReference.slice(
+                                        SEPAY_PREFIX.length,
+                                    )
+                                        ? "Đang mở QR…"
+                                        : "Hiện QR"}
+                                </Button>
                             )}
                         {payment.status === "CHO_XAC_NHAN" &&
                             can("billing.payments.collect") &&
                             businessDayId && (
                                 <div className="flex gap-2">
-                                    {(payment.bankReference?.startsWith("MoMo-")
-                                        ? [false]
-                                        : [true, false]
-                                    ).map((confirm) => (
+                                    {[true, false].map((confirm) => (
                                         <Button
                                             key={String(confirm)}
                                             variant="outline"

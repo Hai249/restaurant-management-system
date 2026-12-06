@@ -914,16 +914,25 @@ test("cash collection keeps input across tabs and retries the same payment key",
     ).toBeLessThanOrEqual(390);
 });
 
-test("MoMo QR can be reopened and disappears when the invoice receives payment", async ({
+test("SePay QR carries the payment amount, can be reopened, and shows success when the transfer arrives", async ({
     page,
 }) => {
     await mockIdentity(page, {
         permissions: ["sales.orders.manage", "billing.payments.collect"],
     });
     await readFixtures(page);
-    let order = "";
+    let code = "";
     let paid = false;
-    const payUrl = "https://test.momo.vn/checkout";
+    const qr = () => ({
+        code,
+        amount: 50000,
+        qrUrl:
+            "https://qr.sepay.vn/img?acc=0123456789&bank=MBBank&amount=50000&des=" +
+            code,
+        bankName: "MBBank",
+        accountNumber: "0123456789",
+        accountName: "NGUYEN VAN A",
+    });
     await page.route("**/api/billing/orders/1/invoice", (route) =>
         route.fulfill({
             json: {
@@ -932,15 +941,15 @@ test("MoMo QR can be reopened and disappears when the invoice receives payment",
                 obligation: 50000,
                 netCollected: paid ? 50000 : 0,
                 due: paid ? 0 : 50000,
-                reserved: order && !paid ? 50000 : 0,
-                available: order ? 0 : 50000,
-                payments: order
+                reserved: code && !paid ? 50000 : 0,
+                available: code ? 0 : 50000,
+                payments: code
                     ? [
                           {
                               id: 1,
                               method: "CHUYEN_KHOAN",
                               amount: 50000,
-                              bankReference: "MoMo-" + order,
+                              bankReference: "SePay-" + code,
                               status: paid ? "THANH_CONG" : "CHO_XAC_NHAN",
                           },
                       ]
@@ -948,41 +957,50 @@ test("MoMo QR can be reopened and disappears when the invoice receives payment",
             },
         }),
     );
-    await page.route("**/api/billing/invoices/9/momo", async (route) => {
+    await page.route("**/api/billing/invoices/9/sepay", async (route) => {
         expect(route.request().postDataJSON()).toEqual({
             businessDayId: "day",
             amount: 50000,
         });
-        order = (await route
-            .request()
-            .headerValue("Idempotency-Key"))!.replaceAll("-", "");
-        return route.fulfill({
-            status: 502,
-            json: { code: "billing.momo.create_unconfirmed" },
-        });
+        code =
+            "NHAHANG" +
+            (await route.request().headerValue("Idempotency-Key"))!
+                .replaceAll("-", "")
+                .slice(0, 12)
+                .toUpperCase();
+        return route.fulfill({ json: qr() });
     });
-    await page.route("**/api/billing/momo/*/resume", (route) => {
-        expect(new URL(route.request().url()).pathname).toContain(
-            "/" + order + "/resume",
-        );
-        return route.fulfill({ json: { payUrl } });
-    });
+    await page.route("**/api/billing/sepay/NHAHANG*", (route) =>
+        route.fulfill({ json: qr() }),
+    );
+    await page.route("https://qr.sepay.vn/**", (route) =>
+        route.fulfill({ contentType: "image/png", body: "" }),
+    );
     await page.goto("/orders?orderId=1&tab=pay");
+    await page.getByLabel("Phương thức").selectOption("CHUYEN_KHOAN");
     await page
-        .getByRole("button", { name: "Tạo QR MoMo · 50.000 VND" })
+        .getByRole("button", { name: /Tạo QR chuyển khoản · 50.000/ })
         .click();
-    await page.reload();
-    await page.getByRole("button", { name: "Hiện QR MoMo" }).click();
-    const qr = page.getByRole("img", { name: "QR MoMo thanh toán 50.000 VND" });
-    await expect(qr).toBeVisible();
     await expect(
-        page.getByRole("link", { name: "Mở trang thanh toán MoMo" }),
-    ).toHaveAttribute("href", payUrl);
+        page.getByRole("img", { name: "QR chuyển khoản 50.000 VND" }),
+    ).toHaveAttribute("src", /amount=50000/);
+    await expect(page.getByText("Đang chờ khách chuyển khoản")).toBeVisible();
+
+    // The QR is lost on reload but can be reopened from the pending payment.
+    await page.reload();
+    await page.getByRole("button", { name: "Hiện QR" }).click();
+    await expect(
+        page.getByRole("img", { name: "QR chuyển khoản 50.000 VND" }),
+    ).toBeVisible();
+
     paid = true;
-    await expect(page.getByTestId("invoice-due")).toHaveText("0 VND", {
+    await expect(page.getByText("Thanh toán thành công")).toBeVisible({
         timeout: 10000,
     });
-    await expect(qr).toHaveCount(0);
+    await expect(page.getByTestId("invoice-due")).toHaveText("0 VND");
+    await expect(
+        page.getByRole("img", { name: "QR chuyển khoản 50.000 VND" }),
+    ).toHaveCount(0);
 });
 
 test("staff counts never request the manager-only ingredient catalog", async ({
