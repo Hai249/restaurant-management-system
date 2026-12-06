@@ -21,6 +21,13 @@ public static class SalesEndpoints
                 ? Results.Problem(statusCode: 400, title: SalesErrors.InputInvalid)
                 : Results.Ok(await queries.ReadOpenAsync(page, pageSize, ct)))
             .WithName("SalesOpenOrders").Produces<OpenOrdersPage>().ProducesProblem(400);
+        orders.MapGet("/{orderId:long}", async (long orderId, HttpContext http, [FromServices] IOrderQueries queries, CancellationToken ct) =>
+        {
+            http.Response.Headers.CacheControl = "no-store";
+            if (orderId <= 0) return Reply(ServiceResult<OrderDetailView>.Fail(SalesErrors.InputInvalid), 200);
+            var detail = await queries.FindAsync(orderId, ct);
+            return detail is null ? Reply(ServiceResult<OrderDetailView>.Fail(SalesErrors.OrderNotFound), 200) : Results.Ok(detail);
+        }).WithName("SalesOrderDetail").Produces<OrderDetailView>().ProducesProblem(400).ProducesProblem(404);
         orders.MapPost("/", async (CreateOrderCommand request, HttpContext http, [FromServices] IOrderCommands service, CancellationToken ct) =>
         {
             return TryActor(http, out var actor)

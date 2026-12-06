@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { MomoReviews } from "@/features/billing/momo-reviews";
+import { SepayReviews } from "@/features/billing/sepay-reviews";
 import { LiveQueryScope } from "@/lib/realtime/live-query";
 import {
     ArrowUpRight,
@@ -66,7 +66,7 @@ export default function MorePage() {
             </header>
             {user?.roles.includes("Manager") && (
                 <LiveQueryScope key={user.id}>
-                    <MomoReviews />
+                    <SepayReviews />
                 </LiveQueryScope>
             )}
             <div className="tools-grid">

@@ -73,9 +73,6 @@ public sealed partial class BillingLedger(BillingDbContext db, IBillingDayGate d
         {
             var payment = await db.Set<ThanhToan>().SingleOrDefaultAsync(x => x.HoaDonId == invoice.Id && x.Id == paymentId, ct);
             if (payment is null) return new(null, "billing.payment.not_found");
-            if (confirm && payment.MaThamChieuNganHang?.StartsWith("MoMo-", StringComparison.Ordinal) == true &&
-                (!Guid.TryParse(configuration["Momo:ServiceActorId"], out var serviceActor) || actor != serviceActor))
-                return new(null, "billing.momo.provider_confirmation_required");
             if (payment.NgayBanId != request.BusinessDayId || payment.PhuongThuc != "CHUYEN_KHOAN" || payment.TrangThai != "CHO_XAC_NHAN")
                 return new(null, "billing.payment.not_pending");
             if (confirm && payment.SoTien > bill.Due) return new(null, Excess);
