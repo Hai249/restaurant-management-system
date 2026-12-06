@@ -15,6 +15,14 @@ public interface IBillingAudit
 public sealed record CollectPayment(Guid BusinessDayId, string Method, long Amount, long? Tendered, string? BankReference);
 public sealed record TransferDecision(Guid BusinessDayId);
 public sealed record WaiveBalance(Guid BusinessDayId, long Amount, string Reason);
+public sealed record SetInvoiceDiscount(Guid BusinessDayId, string Mode, decimal Value, string Version, decimal Base);
+public sealed record InvoiceDiscountView(string Mode, decimal Value, decimal Amount);
+public sealed record InvoiceDisplay(string? TableLabel, string? CreatedByName, string? CollectedByName);
+public interface IInvoiceDisplayDirectory
+{
+    Task<InvoiceDisplay> FindAsync(long orderId, Guid? createdBy, Guid? collectedBy, CancellationToken ct);
+}
+
 public sealed record BillLine(long PortionId, string Description, decimal Amount);
 public sealed record BillPayment(long Id, string Method, decimal Amount, decimal? Tendered, decimal? Change, string? BankReference, string Status,
     Guid BusinessDayId, Guid CollectedBy, DateTime CreatedAt, DateTime? ConfirmedAt);
@@ -26,19 +34,32 @@ public sealed record PrintableBill(string Number, string Kind, DateTime Issued, 
     IReadOnlyList<BillLine> Lines, decimal Obligation, decimal NetCollected, decimal Due, IReadOnlyList<BillWaiver> Waivers, BillPayment? Payment)
 {
     public RefundView? Refund { get; init; }
+    public InvoiceDiscountView? Discount { get; init; }
 }
 public sealed record InvoiceView(long Id, long OrderId, string Number, Guid BusinessDayId, decimal Obligation, decimal NetCollected,
     decimal Due, decimal Reserved, decimal Available, IReadOnlyList<BillLine> Lines, IReadOnlyList<BillPayment> Payments,
     IReadOnlyList<BillWaiver> Waivers, IReadOnlyList<BillDocument> Documents)
 {
     public IReadOnlyList<BillAdjustment> Adjustments { get; init; } = [];
-    public string PaymentStatus => Due == 0 ? "DA_THU_DU" : NetCollected > 0 ? "THU_MOT_PHAN" : "CHUA_THU";
+    public DateTime CreatedAt { get; init; }
+    public Guid? CreatedBy { get; init; }
+    public InvoiceDisplay? Display { get; init; }
+    public InvoiceDiscountView? Discount { get; init; }
+    public decimal DiscountBase { get; init; }
+    public string Version { get; init; } = "";
+    public bool Closed { get; init; }
+    public bool Voided { get; init; }
+    public string PaymentStatus => Voided ? "DA_HUY" : Due == 0 ? "DA_THU_DU" : NetCollected > 0 ? "THU_MOT_PHAN" : "CHUA_THU";
 }
 
 public sealed record CloseOrderRequest(Guid BusinessDayId);
 public interface ICloseOrder
 {
     Task<MoneyResult> CloseAsync(long orderId, Guid day, CancellationToken ct);
+}
+public interface IVoidUnpaidInvoice
+{
+    Task<MoneyResult> VoidAsync(long orderId, Guid day, Guid actor, Guid key, CancellationToken ct);
 }
 public sealed record MoneyResult(long? ResourceId, string? Error = null, bool Replayed = false);
 
@@ -55,4 +76,5 @@ public interface IBillingLedger
     Task<MoneyResult> CollectAsync(long invoiceId, CollectPayment request, Guid actor, Guid key, CancellationToken ct);
     Task<MoneyResult> DecideAsync(long invoiceId, long paymentId, TransferDecision request, bool confirm, Guid actor, Guid key, CancellationToken ct);
     Task<MoneyResult> WaiveAsync(long invoiceId, WaiveBalance request, Guid actor, Guid key, CancellationToken ct);
+    Task<MoneyResult> SetDiscountAsync(long invoiceId, SetInvoiceDiscount request, Guid actor, Guid key, CancellationToken ct);
 }

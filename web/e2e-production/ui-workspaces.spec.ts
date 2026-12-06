@@ -1342,6 +1342,187 @@ test("SePay QR carries the payment amount, can be reopened, and shows success wh
     ).toHaveCount(0);
 });
 
+test("staff edits both invoice discount modes, exports and copies back to checkout", async ({
+    page,
+}) => {
+    await page
+        .context()
+        .grantPermissions(["clipboard-read", "clipboard-write"]);
+    await mockIdentity(page, {
+        permissions: ["sales.orders.manage", "billing.payments.collect"],
+    });
+    await readFixtures(page);
+    let version = "initial";
+    let discount: { mode: string; value: number; amount: number } | null = null;
+    const modes: string[] = [];
+    await page.route("**/api/billing/orders/1/invoice", (route) =>
+        route.fulfill({
+            json: {
+                id: 9,
+                orderId: 1,
+                number: "HD-1",
+                businessDayId: "day",
+                createdAt: "2026-12-06T03:00:00Z",
+                display: {
+                    tableLabel: "Bàn 1",
+                    createdByName: "cashier",
+                    collectedByName: null,
+                },
+                version,
+                discount,
+                discountBase: 100000,
+                obligation: 100000 - (discount?.amount ?? 0),
+                due: 100000 - (discount?.amount ?? 0),
+                available: 100000 - (discount?.amount ?? 0),
+                netCollected: 0,
+                reserved: 0,
+                payments: [],
+                waivers: [],
+                lines: [
+                    { portionId: 5, description: "Phở bò", amount: 100000 },
+                ],
+            },
+        }),
+    );
+    await page.route("**/api/billing/invoices/9/discount", (route) => {
+        expect(route.request().method()).toBe("PUT");
+        const body = route.request().postDataJSON();
+        expect(body).toMatchObject({
+            version,
+            base: 100000,
+            businessDayId: "day",
+        });
+        expect(body.value).toBe(modes.length === 0 ? 12.5 : 20000);
+        modes.push(body.mode);
+        discount = {
+            mode: body.mode,
+            value: body.value,
+            amount: modes.length === 1 ? 12500 : 20000,
+        };
+        version = `next-${modes.length}`;
+        return route.fulfill({ json: { resourceId: 9 } });
+    });
+    await page.goto("/orders?orderId=1&tab=pay");
+    await page
+        .getByRole("region", { name: "Hóa đơn và thu tiền" })
+        .getByRole("link", { name: "Xem hóa đơn" })
+        .click();
+    await expect(page).toHaveURL(/\/orders\/invoice\?orderId=1$/);
+    await expect(
+        page.getByRole("main").getByText("cashier", { exact: true }),
+    ).toBeVisible();
+    await expect(
+        page.getByRole("main").getByText("Bàn 1", { exact: true }),
+    ).toBeVisible();
+    await expect(
+        page.getByRole("main").getByText("Phở bò", { exact: true }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Chỉnh sửa" }).click();
+    await page.getByRole("radio", { name: "Theo %" }).check();
+    await page.getByLabel("Phần trăm giảm giá").fill("12,5");
+    await page.getByRole("button", { name: "Lưu", exact: true }).click();
+    await expect(page.getByTestId("invoice-due")).toHaveText("87.500 VND");
+    await page.getByRole("button", { name: "Chỉnh sửa" }).click();
+    await page.getByRole("radio", { name: "Theo VND" }).check();
+    await page.getByLabel("Số tiền giảm giá").pressSequentially("20000");
+    await page.getByRole("button", { name: "Lưu", exact: true }).click();
+    await expect(page.getByTestId("invoice-due")).toHaveText("80.000 VND");
+    expect(modes).toEqual(["PERCENT", "VND"]);
+    expect(await page.getByRole("button", { name: "Trả hàng" }).count()).toBe(
+        0,
+    );
+
+    const download = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Xuất file" }).click();
+    expect((await download).suggestedFilename()).toBe("hoa-don-9.csv");
+    await page.evaluate(() => {
+        window.print = () => {
+            document.documentElement.dataset.invoicePrinted = "true";
+        };
+    });
+    await page.getByRole("button", { name: "In", exact: true }).click();
+    await expect(page.locator("html")).toHaveAttribute(
+        "data-invoice-printed",
+        "true",
+    );
+    await page.getByRole("button", { name: "Sao chép" }).click();
+    await expect(page).toHaveURL(/\/orders\?orderId=1&tab=pay$/);
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(
+        "Phở bò",
+    );
+    await expect(page.getByTestId("invoice-due")).toHaveText("80.000 VND");
+});
+
+test("invoice void requires confirmation and disables checkout for a voided invoice", async ({
+    page,
+}) => {
+    await mockIdentity(page, {
+        roles: ["Manager"],
+        permissions: ["sales.orders.manage", "billing.payments.collect"],
+    });
+    await readFixtures(page);
+    let voided = false;
+    let requests = 0;
+    await page.route("**/api/billing/orders/1/invoice", (route) =>
+        route.fulfill({
+            json: {
+                id: 9,
+                orderId: 1,
+                number: "HD-1",
+                businessDayId: "day",
+                closed: voided,
+                voided,
+                version: "initial",
+                discountBase: 100000,
+                obligation: voided ? 0 : 100000,
+                due: voided ? 0 : 100000,
+                available: voided ? 0 : 100000,
+                netCollected: 0,
+                reserved: 0,
+                payments: [],
+                waivers: [],
+                lines: [
+                    { portionId: 5, description: "Phở bò", amount: 100000 },
+                ],
+            },
+        }),
+    );
+    await page.route("**/api/billing/orders/1/invoice/void", (route) => {
+        requests++;
+        expect(route.request().postDataJSON()).toEqual({
+            businessDayId: "day",
+        });
+        voided = true;
+        return route.fulfill({ json: { resourceId: 9 } });
+    });
+    await page.goto("/orders/invoice?orderId=1");
+    const cancel = page.getByRole("button", {
+        name: "Hủy hóa đơn",
+        exact: true,
+    });
+    await cancel.click();
+    const confirmation = page.getByRole("alertdialog");
+    await confirmation.getByRole("button", { name: "Quay lại" }).click();
+    expect(requests).toBe(0);
+    await cancel.click();
+    await confirmation
+        .getByRole("button", { name: "Xác nhận hủy hóa đơn" })
+        .click();
+    await expect(
+        page.getByRole("main").getByText("Đã hủy", { exact: true }),
+    ).toBeVisible();
+    await expect(cancel).toBeDisabled();
+    await expect(
+        page.getByRole("button", { name: "Chỉnh sửa" }),
+    ).toBeDisabled();
+    await page.getByRole("link", { name: "Về màn thu tiền" }).click();
+    await expect(page.getByTestId("invoice-due")).toHaveText("0 VND");
+    await expect(
+        page.getByRole("button", { name: "Ghi nhận khoản thu" }),
+    ).toHaveCount(0);
+    expect(requests).toBe(1);
+});
+
 test("staff counts never request the manager-only ingredient catalog", async ({
     page,
 }) => {
